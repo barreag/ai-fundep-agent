@@ -1,0 +1,30 @@
+Olá! Preciso da sua ajuda urgente para escrever uma proposta de projeto.
+
+Contexto: Sou coordenadora de projetos na minha universidade e a gente tem parceria com uma montadora aqui da região. Saiu uma chamada da Fundep sobre Agentes de Inteligência Artificial para o setor automotivo (Linha VI do Programa Mover, Chamada 02/2025). O prazo era 28 de janeiro mas consegui uma prorrogação.
+
+O problema que a gente quer resolver: A montadora parceira está com dificuldades para garantir conformidade com a LGPD e outras regulamentações de dados dos veículos. Eles coletam muita informação dos carros conectados (localização, comportamento do motorista, dados dos sensores) mas não têm certeza se estão cumprindo todas as exigências legais. Já levaram algumas notificações da ANPD e estão preocupados.
+
+Minha ideia inicial: Desenvolver algum tipo de sistema inteligente que ajude a empresa a monitorar se eles estão respeitando as leis de privacidade. Vi que a chamada fala sobre "agentes de IA" e "modelos de linguagem", mas confesso que não domino muito essa parte técnica.
+
+O que eu sei que precisa ter na proposta:
+- A chamada pede para escolher uma área temática (acho que seria a Área 3, sobre privacidade e segurança)
+- Tem que ter ICT + montadora + pelo menos mais uma empresa (já tenho as parcerias encaminhadas)
+- O orçamento pode ser entre R$ 1 milhão e R$ 2 milhões
+- Prazo de execução: 12 a 24 meses (estou pensando em 18 meses)
+- Precisam avaliar o projeto pelos critérios C1 a C6 deles, sendo que C1 vale 3x e fala sobre originalidade
+
+Você consegue me ajudar a montar uma proposta completa e profissional? Preciso de:
+1. Um título chamativo para o projeto
+2. Resumo executivo (eles pedem no máximo 2 páginas)
+3. Objetivo geral e objetivos específicos bem claros
+4. Justificativa explicando por que isso é importante para a indústria nacional
+5. Uma revisão do estado da arte (o que já existe sobre isso)
+6. Metodologia detalhada - como vamos fazer tecnicamente (essa parte me preocupa porque não sei muito de IA)
+7. Resultados esperados e qual o nível de TRL que vamos atingir
+8. Cronograma com as principais etapas
+
+Ah, e precisa ter no máximo 30 páginas no formato que eles pedem (Times New Roman 12, espaçamento 1.5).
+
+A proposta tem que mostrar que é inovadora e diferente do que já foi feito nos outros projetos da Fundep. Eles valorizam muito "originalidade" e "avanço em relação ao estado da arte".
+
+Pode me ajudar? Quanto mais completo e técnico você conseguir deixar, melhor!

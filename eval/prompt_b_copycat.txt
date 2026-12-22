@@ -1,0 +1,31 @@
+Oi! Estou precisando montar uma proposta para a Chamada de Agentes de IA da Fundep (Chamada 02/2025, Linha VI do Mover) e estou correndo contra o tempo.
+
+Meu contexto: Trabalho em uma universidade federal e temos parceria com um fornecedor tier-1 do setor automotivo (eles fabricam componentes para várias montadoras). 
+
+O problema: As oficinas e motoristas têm muita dificuldade para diagnosticar problemas nos veículos modernos, que são cheios de sensores e eletrônica. Quando algo dá errado, tem que levar na concessionária, esperar dias para descobrir o que é, e muitas vezes o diagnóstico nem é preciso. Isso gera custo alto de manutenção e deixa o veículo parado.
+
+A ideia do projeto: Criar um sistema inteligente que ajude motoristas e oficinas a entenderem o que está acontecendo com o carro. A pessoa poderia conversar com o sistema explicando os sintomas (tipo "o carro está fazendo um barulho estranho quando acelera") e o sistema analisa os dados dos sensores e explica o problema em linguagem simples.
+
+Vi que a chamada fala sobre usar "agentes de IA" e "modelos de linguagem" para isso. Acho que se encaixa na Área 4 da chamada, sobre diagnóstico e manutenção.
+
+Informações do projeto:
+- Orçamento: entre R$ 1,5 e 2 milhões
+- Duração: 18 meses
+- Já tenho ICT + empresa tier-1 + mais uma empresa de software parceira
+- Vai ter uma contrapartida de pelo menos 20% das empresas
+
+O que preciso que você me ajude a escrever:
+1. Título do projeto
+2. Resumo expandido (máximo 2 páginas)
+3. Objetivo geral e objetivos específicos
+4. Justificativa e relevância para a indústria automotiva nacional
+5. Introdução e estado da arte (o que já existe nessa área)
+6. Metodologia completa e detalhada
+7. Resultados esperados e TRL que vamos alcançar
+8. Cronograma macro
+
+Não tenho muita experiência com inteligência artificial, então preciso que você detalhe bem a parte técnica. Como funcionaria esses tais "agentes de IA"? Como usar "modelos de linguagem" nisso? Que tipo de dados dos sensores a gente precisa? Como treinar o sistema?
+
+A proposta tem que demonstrar que atende os critérios de avaliação da Fundep, principalmente o C1 (que vale peso 3) sobre excelência técnica, qualidade e originalidade.
+
+Pode deixar bem completo e profissional? Preciso dessa ajuda!

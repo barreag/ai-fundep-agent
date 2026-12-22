@@ -1,0 +1,12 @@
+{
+  "emails": ["your_email@example.com"],
+  "whatsapp": [],
+  "telegram": ["123456789"],
+  "callmebot": [
+    {
+      "phone": "5511999999999",
+      "apikey": "your_callmebot_apikey"
+    }
+  ],
+  "description": "Example distribution list for MOVER/Fundep public call notifications. Copy to data/recipients.json and edit."
+}
