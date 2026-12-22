@@ -2,6 +2,9 @@
 
 Unified platform combining **MOVER News Monitoring** and **Fundep Score Ideation** for automated tracking of FUNDEP/MOVER funding opportunities and AI-assisted proposal analysis.
 
+
+![AI-Assisted Access to Public R&D Funding Architecture](docs/architecture-overview.png)
+
 ## Why this project exists
 
 Public R&D incentive programs such as Brazil's **MOVER (Programa Mobilidade Verde e Inovação)**, managed with **Fundep (Fundação de Desenvolvimento da Pesquisa)**, exist to accelerate industrial innovation. In practice, keeping up with public calls and writing proposals that meet their formal requirements takes time and specialist know-how, which tends to favor teams that already have grant-writing support or notice a call first.
