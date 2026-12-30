@@ -271,6 +271,7 @@ async def run_quick_search(
 # =============================================================================
 
 from src.agents.state import EstadoAnaliseProposta
+from src.scoring.eligibility import DetalheCriterio, ResultadoElegibilidade, RevisaoElegibilidade
 
 
 async def _load_chamadas_from_sync() -> list[dict]:
@@ -346,11 +347,8 @@ def _auto_select_chamada(
         for c in chamadas:
             if str(c.get("id", "")) == chamada_id_str:
                 return c
-        logger.info(
-            "chamada_id não encontrado, usando primeira disponível",
-            chamada_id=chamada_id,
-            selecionada=chamadas[0].get("titulo"),
-        )
+        logger.warning("Chamada solicitada não encontrada", chamada_id=chamada_id)
+        return None
     return chamadas[0]
 
 
@@ -406,14 +404,15 @@ async def node_analisar_proposta(state: EstadoAnaliseProposta) -> dict:
     from src.storage.kb_indexer import KnowledgeBaseIndexer
 
     logger.info("Analisando proposta...")
-
     proposta = state.get("proposta_atual") or state.get("proposta_original", "")
     chamada = state.get("chamada_selecionada")
-
-    if not proposta:
-        return {"fase": "erro", "erros": ["Proposta não fornecida"]}
+    revisao = state.get("revisao_elegibilidade")
+    calculadora = CalculadoraPontuacao(limiar=state.get("limiar", 80.0))
 
     try:
+        if not proposta.strip():
+            raise ValueError("Proposta não fornecida")
+
         # ------------------------------------------------------------------
         # 1) Initialise the KB indexer and search for similar projects
         # ------------------------------------------------------------------
@@ -435,34 +434,20 @@ async def node_analisar_proposta(state: EstadoAnaliseProposta) -> dict:
         chamada_texto_completo: str | None = None
 
         if chamada:
-            areas_tematicas = chamada.get("areas_tematicas_lista", [])
-            chamada_texto_completo = chamada.get("texto_completo")
+            areas_tematicas = chamada.get("areas_tematicas_lista") or [
+                area.strip()
+                for area in (chamada.get("areas_tematicas") or "").split(";")
+                if area.strip()
+            ]
+            chamada_texto_completo = chamada.get("texto_completo") or chamada.get("descricao")
 
-        # If the chamada dict has no full text, try KB search
-        if not chamada_texto_completo:
-            chamada_search = await indexer.search(
-                "Chamada Pública PD&I 02/2025 Agentes de IA Linha VI chamada edital",
-                top_k=10,
-            )
-            if chamada_search:
-                chamada_texto_completo = "\n\n".join(
-                    c.text for c, _s in chamada_search
-                )
-
-        # ------------------------------------------------------------------
-        # 3) Initialise calculator with the correct constructor
-        # ------------------------------------------------------------------
-        calculadora = CalculadoraPontuacao(limiar=state.get("limiar", 80.0))
-
-        # ------------------------------------------------------------------
-        # 4) Score the proposal (dual-axis system)
-        # ------------------------------------------------------------------
         detalhamento = await calculadora.calcular_pontuacao_completa(
             proposta=proposta,
             areas_tematicas=areas_tematicas,
             projetos_similares=projetos_similares_raw,
             chamada=chamada,
             chamada_texto_completo=chamada_texto_completo,
+            revisao_elegibilidade=revisao,
         )
         
         # Converter projetos similares para dict
@@ -476,21 +461,10 @@ async def node_analisar_proposta(state: EstadoAnaliseProposta) -> dict:
                 "trecho_relevante": p.trecho_relevante,
                 "coordenador": p.coordenador,
                 "valor": p.valor,
+                "objetivo": p.objetivo,
+                "url": p.url,
             }
             for p in detalhamento.projetos_similares
-        ]
-        
-        # Converter critérios para dict
-        criterios = [
-            {
-                "nome": c.nome,
-                "codigo": c.descricao,
-                "atendido": c.atendido,
-                "pontos": c.pontos,
-                "maximo": c.maximo,
-                "evidencia": c.evidencia,
-            }
-            for c in detalhamento.criterios_elegibilidade
         ]
         
         # Registrar no histórico
@@ -501,7 +475,7 @@ async def node_analisar_proposta(state: EstadoAnaliseProposta) -> dict:
             "conformidade": detalhamento.pontos_conformidade,
             "inovacao": detalhamento.pontos_inovacao,
             "similaridade": detalhamento.pontos_similaridade,
-            "elegibilidade": detalhamento.pontos_elegibilidade,
+            "elegibilidade": detalhamento.elegibilidade.status,
         }
         
         logger.info(f"Pontuação calculada: {detalhamento.pontuacao_total:.1f}/100")
@@ -514,51 +488,49 @@ async def node_analisar_proposta(state: EstadoAnaliseProposta) -> dict:
             "pontos_inovacao": detalhamento.pontos_inovacao,
             "classificacao_inovacao": detalhamento.classificacao_inovacao,
             "pontos_similaridade": detalhamento.pontos_similaridade,
-            "pontos_elegibilidade": detalhamento.pontos_elegibilidade,
+            "atingiu_limiar_qualidade": detalhamento.atingiu_limiar_qualidade,
             "projetos_similares": projetos_similares,
-            "criterios_elegibilidade": criterios,
+            "elegibilidade": detalhamento.elegibilidade.to_dict(),
             "aprovado": detalhamento.aprovado,
             "historico_pontuacoes": [historico_entry],
         }
         
     except Exception as e:
         logger.error(f"Erro na análise: {e}")
-        return {"fase": "erro", "erros": [f"Erro na análise: {str(e)}"]}
+        return {
+            "fase": "erro",
+            "pontuacao_atual": None,
+            "pontos_alinhamento": 0.0,
+            "pontos_conformidade": 0.0,
+            "pontos_inovacao": 0.0,
+            "pontos_similaridade": 0.0,
+            "projetos_similares": [],
+            "atingiu_limiar_qualidade": False,
+            "aprovado": False,
+            "elegibilidade": calculadora.calcular_elegibilidade(
+                proposta, chamada, revisao
+            ).to_dict(),
+            "erros": [f"Erro na análise: {e}"],
+        }
 
 
 async def node_verificar_limiar(state: EstadoAnaliseProposta) -> dict:
-    """Nó: Verifica se atingiu o limiar ou precisa reescrever."""
-    await asyncio.sleep(0)  # yield to event loop (LangGraph requires async)
-    pontuacao = state.get("pontuacao_atual", 0)
-    limiar = state.get("limiar", 80.0)
-    iteracao = state.get("iteracao_atual", 0)
-    max_iteracoes = state.get("max_iteracoes", 3)
-    
-    if pontuacao >= limiar:
-        logger.info(f"✅ Proposta APROVADA: {pontuacao:.1f}% >= {limiar}%")
-        return {
-            "fase": "gerar_relatorio",
-            "aprovado": True,
-        }
-    elif iteracao >= max_iteracoes:
-        logger.warning(f"⚠️ Máximo de iterações atingido ({max_iteracoes})")
-        return {
-            "fase": "gerar_relatorio",
-            "aprovado": False,
-            "gaps_identificados": [f"Pontuação final: {pontuacao:.1f}% (limiar: {limiar}%)"],
-        }
-    else:
-        logger.info(f"🔄 Reescrita necessária: {pontuacao:.1f}% < {limiar}%")
-        return {
-            "fase": "reescrever",
-            "aprovado": False,
-        }
+    """Only eligible proposals can reach the quality decision or rewrite loop."""
+    if (
+        state.get("fase") == "erro"
+        or state.get("elegibilidade", {}).get("status") != "elegivel"
+    ):
+        return {"fase": "gerar_relatorio", "aprovado": False}
+
+    if state.get("aprovado") or state.get("iteracao_atual", 0) >= state.get("max_iteracoes", 3):
+        return {"fase": "gerar_relatorio"}
+
+    return {"fase": "reescrever"}
 
 
 async def node_reescrever_proposta(state: EstadoAnaliseProposta) -> dict:
     """Nó: Reescreve a proposta para melhorar a pontuação."""
     from langchain_core.messages import SystemMessage, HumanMessage
-    from langchain_google_genai import ChatGoogleGenerativeAI
     from src.config.settings import get_settings
     from src.config.prompts import SISTEMA_ANALISE_PT, TEMPLATE_REESCRITA_PT
     
@@ -568,7 +540,6 @@ async def node_reescrever_proposta(state: EstadoAnaliseProposta) -> dict:
     proposta = state.get("proposta_atual") or state.get("proposta_original", "")
     chamada = state.get("chamada_selecionada", {})
     projetos = state.get("projetos_similares", [])
-    criterios = state.get("criterios_elegibilidade", [])
     iteracao = state.get("iteracao_atual", 0)
     
     try:
@@ -583,13 +554,6 @@ async def node_reescrever_proposta(state: EstadoAnaliseProposta) -> dict:
             projetos_str += f"Similaridade: {p['similaridade']*100:.1f}%\n"
             projetos_str += f"Trecho: \"{p['trecho_relevante'][:300]}...\"\n"
         
-        # Critérios fracos
-        criterios_fracos = [c for c in criterios if not c.get("atendido", True)]
-        criterios_str = "\n".join([
-            f"- {c['nome']}: {c.get('sugestao', 'Reforçar este aspecto')}"
-            for c in criterios_fracos
-        ]) or "Todos os critérios atendidos"
-        
         # Gaps do histórico
         gaps = state.get("gaps_identificados", [])
         gaps_str = "\n".join([f"- {g}" for g in gaps]) or "Nenhum gap específico identificado"
@@ -602,7 +566,6 @@ async def node_reescrever_proposta(state: EstadoAnaliseProposta) -> dict:
             areas_tematicas=areas_str,
             projetos_similares=projetos_str,
             gaps=gaps_str,
-            criterios_fracos=criterios_str,
         )
         
         # Chamar LLM para reescrita (auto-selects Groq or Gemini)
@@ -640,13 +603,14 @@ async def node_reescrever_proposta(state: EstadoAnaliseProposta) -> dict:
 async def node_gerar_relatorio(state: EstadoAnaliseProposta) -> dict:
     """Nó: Gera relatórios em PDF e DOCX."""
     await asyncio.sleep(0)  # yield to event loop (LangGraph requires async)
-    from datetime import datetime, timezone
     from src.reports.gerador import GeradorRelatorio, DadosRelatorio
-    from src.scoring.calculator import DetalhamentoPontuacao, DetalheProjetoSimilar, DetalheCriterio
+    from src.scoring.calculator import DetalhamentoPontuacao, DetalheProjetoSimilar
     
     logger.info("Gerando relatórios...")
     
     formatos = state.get("formatos_relatorio", ["pdf", "docx"])
+    if not formatos:
+        return {"fase": "finalizado", "finalizado_em": datetime.now(timezone.utc).isoformat()}
     chamada = state.get("chamada_selecionada") or {}
     
     try:
@@ -667,41 +631,37 @@ async def node_gerar_relatorio(state: EstadoAnaliseProposta) -> dict:
             for p in state.get("projetos_similares", [])
         ]
         
-        criterios = [
-            DetalheCriterio(
-                nome=c["nome"],
-                descricao=c.get("codigo", c.get("descricao", "")),
-                atendido=c["atendido"],
-                confianca=c.get("confianca", 1.0),
-                pontos=c["pontos"],
-                maximo=c["maximo"],
-                evidencia=c.get("evidencia", ""),
-            )
-            for c in state.get("criterios_elegibilidade", [])
-        ]
-        
+        elegibilidade = state.get("elegibilidade", {})
+        pontos_a = state.get("pontos_alinhamento", 0)
+        pontos_b1 = state.get("pontos_conformidade", 0)
+        pontos_b2 = state.get("pontos_inovacao", 0)
         detalhamento = DetalhamentoPontuacao(
-            pontuacao_total=state.get("pontuacao_atual", 0),
-            pontos_alinhamento=state.get("pontos_alinhamento", 0),
-            pontos_conformidade=state.get("pontos_conformidade", 0),
-            pontos_inovacao=state.get("pontos_inovacao", 0),
+            pontuacao_total=state.get("pontuacao_atual"),
+            pontos_alinhamento=pontos_a,
+            percentual_alinhamento=pontos_a / 35 * 100,
+            pontos_conformidade=pontos_b1,
+            percentual_conformidade=pontos_b1 / 15 * 100,
+            pontos_inovacao=pontos_b2,
+            percentual_inovacao=pontos_b2 / 25 * 100,
             classificacao_inovacao=state.get("classificacao_inovacao", "Original"),
-            pontos_similaridade=state.get("pontos_similaridade", 0),
-            pontos_elegibilidade=state.get("pontos_elegibilidade", 0),
             limiar=state.get("limiar", 80.0),
             aprovado=state.get("aprovado", False),
             projetos_similares=projetos_similares,
-            criterios_elegibilidade=criterios,
+            elegibilidade=ResultadoElegibilidade(
+                status=elegibilidade.get("status", "revisao_humana"),
+                criterios=[DetalheCriterio(**c) for c in elegibilidade.get("criterios", [])],
+                referencia=elegibilidade.get("referencia"),
+            ),
         )
-        
+
         # Preparar dados do relatório
         dados = DadosRelatorio(
             titulo_proposta=state.get("titulo_proposta", "Proposta de Projeto"),
             data_analise=datetime.now(),
             chamada_titulo=chamada.get("titulo", "Não selecionada"),
             chamada_linha=chamada.get("linha_programa"),
-            chamada_valor=chamada.get("valor_maximo"),
-            chamada_prazo=str(chamada.get("prazo_inscricao")) if chamada.get("prazo_inscricao") else None,
+            chamada_valor=chamada.get("valor_por_projeto") or chamada.get("valor_maximo"),
+            chamada_prazo=chamada.get("prazo_submissao"),
             chamada_url=chamada.get("url"),
             proposta_original=state.get("proposta_original", ""),
             proposta_reescrita=state.get("proposta_reescrita"),
@@ -736,19 +696,7 @@ async def node_gerar_relatorio(state: EstadoAnaliseProposta) -> dict:
 
 
 def build_analysis_graph() -> StateGraph:
-    """
-    Constrói o pipeline de análise de propostas com reescrita iterativa.
-    
-    Pipeline:
-        START → carregar_chamadas → analisar → verificar_limiar 
-                                              ↓ (aprovado)     ↓ (reescrever)
-                                       gerar_relatorio ← reescrever_proposta
-                                              ↓
-                                             END
-    
-    Returns:
-        Compiled LangGraph StateGraph
-    """
+    """Compile the proposal workflow, including eligibility and draft routing."""
     logger.info("Building analysis graph")
     
     graph = StateGraph(EstadoAnaliseProposta)
@@ -809,10 +757,11 @@ def build_analysis_graph() -> StateGraph:
 
 async def run_analysis_pipeline(
     proposta: str,
-    chamada_id: int = None,
+    chamada_id: str | int | None = None,
     limiar: float = 80.0,
     max_iteracoes: int = 3,
-    formatos: list[str] = None,
+    formatos: list[str] | None = None,
+    revisao_elegibilidade: RevisaoElegibilidade | None = None,
 ) -> dict:
     """
     Executa o pipeline completo de análise de proposta.
@@ -820,9 +769,10 @@ async def run_analysis_pipeline(
     Args:
         proposta: Texto da proposta do usuário
         chamada_id: ID da chamada pública (opcional, se None mostra lista)
-        limiar: Limiar de aprovação (default: 80%)
+        limiar: Limiar de qualidade (default: 80%)
         max_iteracoes: Máximo de iterações de reescrita (default: 3)
         formatos: Formatos de relatório ["pdf", "docx"]
+        revisao_elegibilidade: Parecer humano para a versão avaliada
     
     Returns:
         Estado final com resultados da análise
@@ -837,12 +787,12 @@ async def run_analysis_pipeline(
         "iteracao_atual": 0,
         "max_iteracoes": max_iteracoes,
         "top_k": 5,
-        "formatos_relatorio": formatos or ["pdf", "docx"],
+        "formatos_relatorio": ["pdf", "docx"] if formatos is None else formatos,
         "idioma": "pt-BR",
         "transparencia": 100.0,
         "chamadas_disponiveis": [],
         "projetos_similares": [],
-        "criterios_elegibilidade": [],
+        "revisao_elegibilidade": revisao_elegibilidade,
         "gaps_identificados": [],
         "recomendacoes": [],
         "historico_pontuacoes": [],
@@ -851,7 +801,7 @@ async def run_analysis_pipeline(
     }
     
     # Se chamada_id fornecido, adicionar ao estado
-    if chamada_id:
+    if chamada_id is not None:
         initial_state["chamada_id"] = chamada_id
     
     logger.info("Starting analysis pipeline", limiar=limiar, max_iteracoes=max_iteracoes)

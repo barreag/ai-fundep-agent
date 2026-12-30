@@ -20,6 +20,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from src.config.settings import get_settings
 from src.scoring.calculator import DetalhamentoPontuacao
+from src.scoring.eligibility import STATUS_CRITERIO_PT, STATUS_ELEGIBILIDADE_PT
 
 logger = structlog.get_logger(__name__)
 
@@ -94,10 +95,18 @@ class GeradorRelatorio:
     
     def _gerar_nome_arquivo(self, dados: DadosRelatorio, extensao: str) -> Path:
         """Gera nome do arquivo de saída."""
-        timestamp = dados.data_analise.strftime("%Y%m%d_%H%M%S")
+        timestamp = dados.data_analise.strftime("%Y%m%d_%H%M%S_%f")
         nome_base = f"relatorio_analise_{timestamp}"
         return self.output_dir / f"{nome_base}.{extensao}"
     
+    @staticmethod
+    def _componentes_qualidade(det: DetalhamentoPontuacao) -> list[tuple[str, float, int, float]]:
+        return [
+            ("Alinhamento com Chamada", det.pontos_alinhamento, 35, det.percentual_alinhamento),
+            ("Conformidade Estrutural", det.pontos_conformidade, 15, det.percentual_conformidade),
+            ("Inovação", det.pontos_inovacao, 25, det.percentual_inovacao),
+        ]
+
     def gerar_html(self, dados: DadosRelatorio) -> str:
         """
         Gera conteúdo HTML do relatório.
@@ -117,7 +126,10 @@ class GeradorRelatorio:
         return template.render(
             dados=dados,
             det=dados.detalhamento,
-            agora=datetime.now()
+            agora=datetime.now(),
+            componentes=self._componentes_qualidade(dados.detalhamento),
+            status_elegibilidade=STATUS_ELEGIBILIDADE_PT,
+            status_criterio=STATUS_CRITERIO_PT,
         )
     
     def gerar_pdf(self, dados: DadosRelatorio) -> Path:
@@ -196,41 +208,26 @@ class GeradorRelatorio:
         
         doc.add_paragraph()
         
-        # ===== PONTUAÇÃO GERAL =====
-        doc.add_heading("📈 PONTUAÇÃO GERAL", level=1)
-        
-        status = "✅ APROVADO" if det.aprovado else "❌ ABAIXO DO LIMIAR"
-        p = doc.add_paragraph()
-        p.add_run(f"PONTUAÇÃO: {det.pontuacao_total:.1f}/100 pontos").bold = True
-        doc.add_paragraph(f"Status: {status} (limiar: {det.limiar}%)")
-        
-        # Tabela de componentes
-        doc.add_paragraph()
-        tabela_pontos = doc.add_table(rows=4, cols=4)
-        tabela_pontos.style = 'Table Grid'
-        
-        # Cabeçalho
-        hdr = tabela_pontos.rows[0].cells
-        hdr[0].text = "Componente"
-        hdr[1].text = "Pontos"
-        hdr[2].text = "Máximo"
-        hdr[3].text = "Percentual"
-        
-        componentes = [
-            ("Alinhamento com Chamada", det.pontos_alinhamento, 35, det.percentual_alinhamento),
-            ("Similaridade Histórica", det.pontos_similaridade, 40, det.percentual_similaridade),
-            ("Elegibilidade", det.pontos_elegibilidade, 25, det.percentual_elegibilidade),
-        ]
-        
-        for i, (nome, pontos, maximo, perc) in enumerate(componentes, 1):
-            row = tabela_pontos.rows[i].cells
-            row[0].text = nome
-            row[1].text = f"{pontos:.2f}"
-            row[2].text = str(maximo)
-            row[3].text = f"{perc:.1f}%"
-        
-        doc.add_paragraph()
-        
+        doc.add_heading("QUALIDADE DA PROPOSTA", level=1)
+        if det.pontuacao_total is None:
+            doc.add_paragraph("Pontuação de qualidade indisponível.")
+        else:
+            status = "Limiar atingido" if det.atingiu_limiar_qualidade else "Abaixo do limiar"
+            doc.add_paragraph(f"{det.pontuacao_total:.2f}/100 · {status} ({det.limiar:g})")
+
+            tabela_pontos = doc.add_table(rows=1, cols=4)
+            tabela_pontos.style = "Table Grid"
+            for cell, label in zip(
+                tabela_pontos.rows[0].cells, ("Componente", "Pontos", "Máximo", "Percentual")
+            ):
+                cell.text = label
+            for nome, pontos, maximo, percentual in self._componentes_qualidade(det):
+                for cell, value in zip(
+                    tabela_pontos.add_row().cells,
+                    (nome, f"{pontos:.2f}", str(maximo), f"{percentual:.1f}%"),
+                ):
+                    cell.text = value
+
         # ===== TOP-5 PROJETOS SIMILARES =====
         doc.add_heading("🔍 TOP-5 PROJETOS SIMILARES", level=1)
         
@@ -247,20 +244,22 @@ class GeradorRelatorio:
             doc.add_paragraph(f"   Trecho: \"{self._truncar(proj.trecho_relevante, 300)}\"")
             doc.add_paragraph()
         
-        # ===== CHECKLIST ELEGIBILIDADE =====
-        doc.add_heading("✓ CHECKLIST DE ELEGIBILIDADE", level=1)
-        
-        for criterio in det.criterios_elegibilidade:
-            icone = "✅" if criterio.atendido else "❌"
-            p = doc.add_paragraph()
-            p.add_run(f"{icone} {criterio.nome}").bold = True
-            p.add_run(f" ({criterio.pontos:.1f}/{criterio.maximo} pts)")
-            
-            if criterio.evidencia:
-                doc.add_paragraph(f"   {criterio.evidencia}")
-        
-        doc.add_paragraph()
-        
+        doc.add_heading("ELEGIBILIDADE", level=1)
+        doc.add_paragraph(STATUS_ELEGIBILIDADE_PT[det.elegibilidade.status])
+        for criterio in det.elegibilidade.criterios:
+            status = STATUS_CRITERIO_PT[criterio.status]
+            doc.add_heading(f"{criterio.id} · {criterio.descricao} · {status}", level=2)
+            for texto in (
+                criterio.fonte_edital,
+                criterio.trecho_edital,
+                criterio.evidencia,
+                criterio.fonte_evidencia,
+            ):
+                if texto:
+                    doc.add_paragraph(texto)
+        if det.elegibilidade.referencia:
+            doc.add_paragraph(f"Referência da revisão: {det.elegibilidade.referencia}")
+
         # ===== COMPARATIVO (se houver reescrita) =====
         if dados.proposta_reescrita:
             doc.add_heading("📝 COMPARATIVO: ORIGINAL vs REESCRITA", level=1)
@@ -379,41 +378,25 @@ TEMPLATE_HTML_PADRAO = """
         <tr><th>Prazo</th><td>{{ dados.chamada_prazo or 'Não especificado' }}</td></tr>
     </table>
 
-    <h2>📈 Pontuação Geral</h2>
-    <div class="score-box">
-        <div class="score-big">{{ det.pontuacao_total|formatar_numero(1) }}/100</div>
-        <div class="{{ 'aprovado' if det.aprovado else 'reprovado' }}">
-            {{ '✅ APROVADO' if det.aprovado else '❌ ABAIXO DO LIMIAR' }}
-        </div>
-        <div style="font-size: 14px; margin-top: 10px;">Limiar: {{ det.limiar }}%</div>
-    </div>
-
+    <h2>Qualidade da Proposta</h2>
+    {% if det.pontuacao_total is none %}
+    <p>Pontuação de qualidade indisponível.</p>
+    {% else %}
+    <p>{{ det.pontuacao_total|formatar_numero(2) }}/100 ·
+        {{ 'Limiar atingido' if det.atingiu_limiar_qualidade else 'Abaixo do limiar' }}
+        ({{ det.limiar }})</p>
     <table>
+        <tr><th>Componente</th><th>Pontos</th><th>Máximo</th><th>Percentual</th></tr>
+        {% for nome, pontos, maximo, percentual in componentes %}
         <tr>
-            <th>Componente</th>
-            <th>Pontos</th>
-            <th>Máximo</th>
-            <th>Percentual</th>
+            <td>{{ nome }}</td>
+            <td>{{ pontos|formatar_numero(2) }}</td>
+            <td>{{ maximo }}</td>
+            <td>{{ percentual|formatar_percentual }}</td>
         </tr>
-        <tr>
-            <td>Alinhamento com Chamada</td>
-            <td>{{ det.pontos_alinhamento|formatar_numero(2) }}</td>
-            <td>35</td>
-            <td>{{ det.percentual_alinhamento|formatar_percentual }}</td>
-        </tr>
-        <tr>
-            <td>Similaridade Histórica</td>
-            <td>{{ det.pontos_similaridade|formatar_numero(2) }}</td>
-            <td>40</td>
-            <td>{{ det.percentual_similaridade|formatar_percentual }}</td>
-        </tr>
-        <tr>
-            <td>Elegibilidade</td>
-            <td>{{ det.pontos_elegibilidade|formatar_numero(2) }}</td>
-            <td>25</td>
-            <td>{{ det.percentual_elegibilidade|formatar_percentual }}</td>
-        </tr>
+        {% endfor %}
     </table>
+    {% endif %}
 
     <h2>🔍 Top-5 Projetos Similares</h2>
     {% for proj in det.projetos_similares %}
@@ -426,17 +409,20 @@ TEMPLATE_HTML_PADRAO = """
     </div>
     {% endfor %}
 
-    <h2>✓ Checklist de Elegibilidade</h2>
-    {% for criterio in det.criterios_elegibilidade %}
+    <h2>Elegibilidade</h2>
+    <p><strong>{{ status_elegibilidade[det.elegibilidade.status] }}</strong></p>
+    {% for criterio in det.elegibilidade.criterios %}
     <div class="criterio">
-        <span class="{{ 'atendido' if criterio.atendido else 'nao-atendido' }}">
-            {{ '✅' if criterio.atendido else '❌' }}
-        </span>
-        <strong>{{ criterio.nome }}</strong>
-        ({{ criterio.pontos|formatar_numero(1) }}/{{ criterio.maximo }} pts)
-        <br><small>{{ criterio.evidencia }}</small>
+        <strong>{{ criterio.id }} · {{ criterio.descricao }} · {{ status_criterio[criterio.status] }}</strong>
+        {% if criterio.fonte_edital %}<br>{{ criterio.fonte_edital }}{% endif %}
+        {% if criterio.trecho_edital %}<br>{{ criterio.trecho_edital }}{% endif %}
+        <br>{{ criterio.evidencia }}
+        {% if criterio.fonte_evidencia %}<br>{{ criterio.fonte_evidencia }}{% endif %}
     </div>
     {% endfor %}
+    {% if det.elegibilidade.referencia %}
+    <p>Referência da revisão: {{ det.elegibilidade.referencia }}</p>
+    {% endif %}
 
     {% if dados.proposta_reescrita %}
     <h2>📝 Comparativo: Original vs Reescrita</h2>

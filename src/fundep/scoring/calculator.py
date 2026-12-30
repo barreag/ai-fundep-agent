@@ -1,13 +1,9 @@
 """
 Calculadora de Pontuação de Propostas.
 
-Implementa o sistema de pontuação multi-fator:
-- Alinhamento com Chamada: 35 pontos (similaridade cosseno com áreas temáticas)
-- Similaridade Histórica: 40 pontos (top-5 projetos via FAISS)
-- Elegibilidade: 25 pontos (checklist de requisitos)
+Calcula a qualidade da proposta e avalia os requisitos eliminatórios do edital.
 """
 
-import re
 import numpy as np
 import structlog
 from typing import Optional
@@ -16,24 +12,17 @@ from dataclasses import dataclass, field
 from openai import AzureOpenAI
 
 from src.config.settings import get_settings
+from src.scoring.eligibility import (
+    ResultadoElegibilidade,
+    RevisaoElegibilidade,
+    avaliar_elegibilidade,
+)
 
 logger = structlog.get_logger(__name__)
 
 # Default classification for innovation scoring
 _DEFAULT_CLASSIFICACAO = "Evolução"
 _DEFAULT_MULTIPLICADOR = 0.75
-
-
-@dataclass
-class DetalheCriterio:
-    """Detalhe de um critério de elegibilidade."""
-    nome: str
-    descricao: str
-    atendido: bool
-    confianca: float  # 0.0 a 1.0
-    pontos: float
-    maximo: float
-    evidencia: str
 
 
 @dataclass
@@ -86,7 +75,7 @@ class DetalheInovacao:
 class DetalhamentoPontuacao:
     """Detalhamento completo da pontuação."""
     # Pontuação geral
-    pontuacao_total: float
+    pontuacao_total: float | None
     aprovado: bool
     limiar: float = 80.0
     
@@ -117,16 +106,18 @@ class DetalhamentoPontuacao:
     percentual_similaridade: float = 0.0
     projetos_similares: list[DetalheProjetoSimilar] = field(default_factory=list)
     
-    # Componente C: Elegibilidade (25 pts)
-    pontos_elegibilidade: float = 0.0
-    maximo_elegibilidade: float = 25.0
-    percentual_elegibilidade: float = 0.0
-    criterios_elegibilidade: list[DetalheCriterio] = field(default_factory=list)
-    
+    elegibilidade: ResultadoElegibilidade = field(
+        default_factory=lambda: ResultadoElegibilidade("revisao_humana", [])
+    )
+
+    @property
+    def atingiu_limiar_qualidade(self) -> bool:
+        return self.pontuacao_total is not None and self.pontuacao_total >= self.limiar
+
     def to_dict(self) -> dict:
         """Converte para dicionário."""
         return {
-            "pontuacao_total": round(self.pontuacao_total, 2),
+            "pontuacao_total": self.pontuacao_total,
             "aprovado": self.aprovado,
             "limiar": self.limiar,
             "alinhamento": {
@@ -198,38 +189,14 @@ class DetalhamentoPontuacao:
                     for p in self.projetos_similares
                 ]
             },
-            "elegibilidade": {
-                "pontos": round(self.pontos_elegibilidade, 2),
-                "maximo": self.maximo_elegibilidade,
-                "percentual": round(self.percentual_elegibilidade, 1),
-                "criterios": [
-                    {
-                        "nome": c.nome,
-                        "descricao": c.descricao,
-                        "atendido": c.atendido,
-                        "confianca": round(c.confianca, 2),
-                        "pontos": round(c.pontos, 2),
-                        "maximo": c.maximo,
-                        "evidencia": c.evidencia
-                    }
-                    for c in self.criterios_elegibilidade
-                ]
-            }
+            "atingiu_limiar_qualidade": self.atingiu_limiar_qualidade,
+            "elegibilidade": self.elegibilidade.to_dict(),
         }
 
 
 class CalculadoraPontuacao:
-    """
-    Calculadora de pontuação para propostas de projetos.
-    
-    Sistema de pontuação:
-    - Alinhamento com Chamada: 35 pontos (similaridade cosseno)
-    - Similaridade Histórica: 40 pontos (FAISS inner product)
-    - Elegibilidade: 25 pontos (checklist keywords)
-    
-    Total: 100 pontos | Limiar de aprovação: 80 pontos
-    """
-    
+    """Pontuação de qualidade normalizada para 100 e elegibilidade eliminatória."""
+
     # Pesos por posição para top-5 projetos
     PESOS_POSICAO = {
         1: 0.35,  # Melhor match = 35% do peso
@@ -239,58 +206,12 @@ class CalculadoraPontuacao:
         5: 0.08   # Quinto = 8%
     }
     
-    # Critérios de elegibilidade com keywords
-    CRITERIOS_ELEGIBILIDADE = {
-        "parceria_ict": {
-            "peso": 8,
-            "descricao": "Parceria com ICT (Universidade/Instituto de Pesquisa)",
-            "keywords": [
-                "universidade", "ufmg", "usp", "unicamp", "ufrj", "ufscar",
-                "instituto", "pesquisa", "ict", "instituição científica",
-                "inpe", "inpa", "fiocruz", "embrapa", "cnpq", "capes"
-            ]
-        },
-        "parceria_empresa": {
-            "peso": 7,
-            "descricao": "Parceria com empresa do setor automotivo",
-            "keywords": [
-                "empresa", "indústria", "montadora", "sistemista", "autopeças",
-                "parceiro industrial", "contrapartida", "setor privado",
-                "stellantis", "volkswagen", "toyota", "honda", "gm", "ford",
-                "bosch", "continental", "denso", "marelli"
-            ]
-        },
-        "valor_adequado": {
-            "peso": 5,
-            "descricao": "Valor solicitado dentro do limite da chamada",
-            "tipo": "valor",
-            "keywords": ["milhão", "milhões", "r$", "reais", "mil"]
-        },
-        "prazo_execucao": {
-            "peso": 3,
-            "descricao": "Prazo de execução adequado (12-36 meses)",
-            "keywords": [
-                "meses", "anos", "duração", "cronograma", "prazo",
-                "12 meses", "18 meses", "24 meses", "36 meses"
-            ]
-        },
-        "area_tematica": {
-            "peso": 2,
-            "descricao": "Menciona área temática relevante",
-            "keywords": [
-                "mobilidade", "elétrico", "sustentável", "descarbonização",
-                "inovação", "tecnologia", "conectividade", "v2x",
-                "bateria", "hidrogênio", "biocombustível", "etanol"
-            ]
-        }
-    }
-    
     def __init__(self, limiar: float = 80.0):
         """
         Inicializa a calculadora.
         
         Args:
-            limiar: Pontuação mínima para aprovação (default: 80)
+            limiar: Pontuação mínima de qualidade (default: 80)
         """
         self.settings = get_settings()
         self.limiar = limiar
@@ -431,7 +352,7 @@ class CalculadoraPontuacao:
             score_final = score_chamada_completa
         
         # Converter para escala 0-35
-        pontos = score_final * 35.0
+        pontos = max(0.0, min(score_final, 1.0)) * 35.0
         
         logger.debug(
             "Alinhamento calculado",
@@ -500,112 +421,16 @@ class CalculadoraPontuacao:
         
         return pontos, detalhes
     
-    @staticmethod
-    def _keyword_match_result(
-        keywords: list[str], proposta_lower: str
-    ) -> tuple[bool, float, str]:
-        """Evaluate keyword matches and return (atendido, confianca, evidencia)."""
-        matches = [kw for kw in keywords if kw.lower() in proposta_lower]
-        if not matches:
-            return False, 0.0, "Nenhuma evidência encontrada"
-
-        confianca_map = {1: 0.5, 2: 0.75}
-        confianca = confianca_map.get(len(matches), 1.0)
-        evidencia = f"Palavras encontradas: {', '.join(matches[:5])}"
-        return True, confianca, evidencia
-
-    def _check_valor_criterio(
-        self, proposta: str, chamada: dict
-    ) -> tuple[bool, float, str] | None:
-        """Check valor_adequado criterion against chamada limits."""
-        valor_proposta = self._extrair_valor(proposta)
-        valor_max = self._extrair_valor(chamada.get("valor_por_projeto", ""))
-        if not (valor_proposta and valor_max):
-            return None
-        if valor_proposta <= valor_max:
-            return True, 1.0, f"R$ {valor_proposta:,.0f} ≤ R$ {valor_max:,.0f}"
-        return False, 0.0, f"R$ {valor_proposta:,.0f} > limite R$ {valor_max:,.0f}"
-
     def calcular_elegibilidade(
         self,
         proposta: str,
-        chamada: Optional[dict] = None
-    ) -> tuple[float, list[DetalheCriterio]]:
-        """
-        Calcula pontuação de elegibilidade (0-25 pontos).
-        
-        Técnica: Verificação de keywords por critério com cálculo
-        de confiança baseado em quantidade de matches.
-        """
-        proposta_lower = proposta.lower()
-        pontos_total = 0.0
-        detalhes = []
-        
-        for criterio_id, config in self.CRITERIOS_ELEGIBILIDADE.items():
-            peso = config["peso"]
-            descricao = config["descricao"]
-            keywords = config.get("keywords", [])
-            
-            atendido, confianca, evidencia = self._keyword_match_result(
-                keywords, proposta_lower
-            )
-            
-            # Special check for valor adequado
-            if criterio_id == "valor_adequado" and chamada:
-                result = self._check_valor_criterio(proposta, chamada)
-                if result is not None:
-                    atendido, confianca, evidencia = result
-            
-            pontos_criterio = peso * confianca if atendido else 0
-            pontos_total += pontos_criterio
-            
-            detalhes.append(DetalheCriterio(
-                nome=criterio_id.replace("_", " ").title(),
-                descricao=descricao,
-                atendido=atendido,
-                confianca=confianca,
-                pontos=pontos_criterio,
-                maximo=peso,
-                evidencia=evidencia
-            ))
-        
-        logger.debug(
-            "Elegibilidade calculada",
-            pontos=pontos_total,
-            criterios_atendidos=sum(1 for d in detalhes if d.atendido)
+        chamada: dict | None = None,
+        revisao: RevisaoElegibilidade | None = None,
+    ) -> ResultadoElegibilidade:
+        return avaliar_elegibilidade(
+            proposta, chamada, self.settings.fundep_eligibility_rules, revisao
         )
-        
-        return pontos_total, detalhes
-    
-    def _extrair_valor(self, texto: str) -> Optional[float]:
-        """Extrai valor monetário do texto."""
-        if not texto:
-            return None
-        
-        texto = texto.lower()
-        
-        # Padrão: R$ X milhão/milhões
-        match = re.search(r'r?\$?\s*([\d.,]+)\s*(milhão|milhões|mi)', texto)
-        if match:
-            valor_str = match.group(1).replace(".", "").replace(",", ".")
-            try:
-                return float(valor_str) * 1_000_000
-            except ValueError:
-                pass
-        
-        # Padrão: R$ X.XXX.XXX
-        match = re.search(r'r?\$?\s*([\d.]+(?:,\d{2})?)', texto)
-        if match:
-            valor_str = match.group(1).replace(".", "").replace(",", ".")
-            try:
-                valor = float(valor_str)
-                if valor > 1000:  # Provavelmente em reais
-                    return valor
-            except ValueError:
-                pass
-        
-        return None
-    
+
     def calcular_conformidade_estrutural(
         self,
         proposta: str,
@@ -765,8 +590,6 @@ class CalculadoraPontuacao:
         # ===== ETAPA 2: Análise LLM =====
         from src.shared.llm import get_chat_llm
         from src.config.prompts import PROMPT_AVALIACAO_INOVACAO_PT
-        import json as json_lib
-        
         # Preparar contexto dos projetos similares para o LLM
         projetos_context = ""
         for i, (meta, score) in enumerate(projetos_a_verificar, 1):
@@ -912,28 +735,10 @@ class CalculadoraPontuacao:
         areas_tematicas: list[str],
         projetos_similares: list[tuple[dict, float]],
         chamada: Optional[dict] = None,
-        chamada_texto_completo: Optional[str] = None
+        chamada_texto_completo: Optional[str] = None,
+        revisao_elegibilidade: RevisaoElegibilidade | None = None,
     ) -> DetalhamentoPontuacao:
-        """
-        Calcula a pontuação completa de uma proposta usando o sistema dual-axis.
-        
-        NOVO SISTEMA (Feb 2026):
-        - A: Alinhamento com Chamada (35 pts) - agora com texto completo
-        - B1: Conformidade Estrutural (15 pts) - formato/estrutura
-        - B2: Avaliação de Inovação (25 pts) - originalidade vs. projetos passados
-        - C: Elegibilidade (25 pts) - checklist keywords
-        Total: 100 pontos
-        
-        Args:
-            proposta: Texto da proposta do usuário
-            areas_tematicas: Áreas temáticas da chamada
-            projetos_similares: Top-N projetos do FAISS com scores
-            chamada: Dados da chamada (opcional, para verificação de valor)
-            chamada_texto_completo: Texto completo da chamada pública (opcional)
-            
-        Returns:
-            DetalhamentoPontuacao com todos os detalhes
-        """
+        """Score quality (35 + 15 + 25, normalized to 100) and evaluate hard gates."""
         logger.info("Calculando pontuação completa (sistema dual-axis)")
         
         # Componente A: Alinhamento com Chamada (35 pts) - ENHANCED
@@ -957,17 +762,12 @@ class CalculadoraPontuacao:
             proposta, projetos_similares, chamada_contexto
         )
         
-        # Componente C: Elegibilidade (25 pts)
-        pontos_c, detalhes_c = self.calcular_elegibilidade(
-            proposta, chamada
-        )
-        
-        # Agregação final: A + B1 + B2 + C = 35 + 15 + 25 + 25 = 100
-        pontuacao_total = pontos_a + pontos_b1 + pontos_b2 + pontos_c
-        
+        elegibilidade = self.calcular_elegibilidade(proposta, chamada, revisao_elegibilidade)
+        pontuacao_total = round((pontos_a + pontos_b1 + pontos_b2) / 75.0 * 100, 2)
+
         resultado = DetalhamentoPontuacao(
             pontuacao_total=pontuacao_total,
-            aprovado=pontuacao_total >= self.limiar,
+            aprovado=elegibilidade.status == "elegivel" and pontuacao_total >= self.limiar,
             limiar=self.limiar,
             
             # Componente A (enhanced)
@@ -993,10 +793,7 @@ class CalculadoraPontuacao:
             percentual_similaridade=(pontos_b_legado / 40.0) * 100,
             projetos_similares=detalhes_b_legado,
             
-            # Componente C
-            pontos_elegibilidade=pontos_c,
-            percentual_elegibilidade=(pontos_c / 25.0) * 100,
-            criterios_elegibilidade=detalhes_c
+            elegibilidade=elegibilidade,
         )
         
         logger.info(
@@ -1007,7 +804,7 @@ class CalculadoraPontuacao:
             conformidade=pontos_b1,
             inovacao=pontos_b2,
             classificacao_inovacao=classificacao_inovacao,
-            elegibilidade=pontos_c
+            elegibilidade=elegibilidade.status
         )
         
         return resultado

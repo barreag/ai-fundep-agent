@@ -163,8 +163,8 @@ TEMPLATE_ANALISE_PT = """## ANÁLISE DETALHADA DA PROPOSTA
 | Componente | Pontos | Máximo | Percentual |
 |------------|--------|--------|------------|
 | Alinhamento com Chamada | {pontos_alinhamento:.2f} | 35 | {perc_alinhamento:.1f}% |
-| Similaridade Histórica | {pontos_similaridade:.2f} | 40 | {perc_similaridade:.1f}% |
-| Elegibilidade | {pontos_elegibilidade:.2f} | 25 | {perc_elegibilidade:.1f}% |
+| Conformidade Estrutural | {pontos_conformidade:.2f} | 15 | {perc_conformidade:.1f}% |
+| Inovação | {pontos_inovacao:.2f} | 25 | {perc_inovacao:.1f}% |
 
 ### 🔍 TOP-5 PROJETOS SIMILARES
 
@@ -186,7 +186,7 @@ TEMPLATE_ANALISE_PT = """## ANÁLISE DETALHADA DA PROPOSTA
 # ---- Template de Reescrita Iterativa ----
 TEMPLATE_REESCRITA_PT = """## INSTRUÇÃO DE REESCRITA
 
-Você deve reescrever a proposta do usuário para aumentar sua pontuação de aprovação.
+Você deve reescrever a proposta do usuário para aumentar sua pontuação de qualidade.
 
 ### PROPOSTA ORIGINAL
 {proposta_original}
@@ -204,16 +204,12 @@ Você deve reescrever a proposta do usuário para aumentar sua pontuação de ap
 Os seguintes gaps foram identificados e devem ser endereçados na reescrita:
 {gaps}
 
-### CRITÉRIOS NÃO ATENDIDOS
-Os seguintes critérios de elegibilidade precisam ser reforçados:
-{criterios_fracos}
-
 ### INSTRUÇÕES DE REESCRITA
 
 1. **Mantenha a essência** do projeto original
 2. **Endereçe todos os gaps** listados acima
-3. **Incorpore elementos** dos projetos similares aprovados
-4. **Reforce os critérios** de elegibilidade fracos
+3. **Use os projetos similares como referência de estrutura**
+4. **Preserve os fatos da proposta**, incluindo valores, prazos, parcerias e documentos. Sinalize lacunas para confirmação pelo autor.
 5. **Use terminologia** alinhada com a chamada pública
 6. **Estruture** de forma clara e profissional
 
@@ -231,10 +227,7 @@ A proposta reescrita deve conter:
 6. **RESULTADOS ESPERADOS E METAS**
 7. **CRONOGRAMA** (macro)
 8. **PARCERIAS E COMPETÊNCIAS**
-9. **ASPECTOS DE ELEGIBILIDADE**
-   - Parceria ICT-Empresa
-   - Contrapartidas
-   - Alinhamento temático
+9. **REQUISITOS DO EDITAL** documentados na proposta original
 
 Por favor, reescreva a proposta completa abaixo:"""
 
@@ -266,51 +259,29 @@ Este componente mede o quão bem sua proposta se alinha com:
 
 ---
 
-### 2️⃣ SIMILARIDADE COM PROJETOS APROVADOS (40 pontos)
+### 2. CONFORMIDADE ESTRUTURAL (15 pontos)
 
-**Sua pontuação:** {pontos_similaridade:.2f}/40 ({perc_similaridade:.1f}%)
+**Sua pontuação:** {pontos_conformidade:.2f}/15
 
-Este componente mede a similaridade da sua proposta com projetos históricos aprovados na base de conhecimento.
+### 3. INOVAÇÃO (25 pontos)
 
-**Como calculamos:**
-Buscamos os 5 projetos mais similares e aplicamos pesos por posição:
+**Sua pontuação:** {pontos_inovacao:.2f}/25
 
-| Posição | Projeto | Similaridade | Peso | Contribuição |
-|---------|---------|--------------|------|--------------|
-{tabela_projetos}
+### PONTUAÇÃO DE QUALIDADE
 
-**Fórmula:** Σ(similaridade × peso × 40)
+**{pontuacao_total:.1f}/100 pontos** (escalados a partir dos três componentes)
 
-**Por que isso importa:**
-Propostas semelhantes a projetos já aprovados têm maior probabilidade de aprovação, pois seguem padrões de sucesso reconhecidos.
+### REQUISITOS OBRIGATÓRIOS
 
----
+**Resultado:** {status_elegibilidade}
 
-### 3️⃣ ELEGIBILIDADE (25 pontos)
-
-**Sua pontuação:** {pontos_elegibilidade:.2f}/25 ({perc_elegibilidade:.1f}%)
-
-Este componente verifica se sua proposta menciona/atende critérios essenciais de elegibilidade:
-
-| Critério | Status | Pontos | Evidência |
-|----------|--------|--------|-----------|
+| Critério | Status | Evidência |
+|----------|--------|-----------|
 {tabela_elegibilidade}
-
----
-
-### 📊 PONTUAÇÃO FINAL
-
-**{pontuacao_total:.1f}/100 pontos**
-
-| Limiar de Aprovação | Seu Status |
-|---------------------|------------|
-| 80% | {status_aprovacao} |
-
-{mensagem_status}
 """
 
 # ---- Mensagens de Status ----
-MENSAGEM_APROVADO_PT = """✅ **PARABÉNS!** Sua proposta atingiu o limiar de aprovação.
+MENSAGEM_APROVADO_PT = """✅ **PARABÉNS!** Sua proposta está elegível e atingiu o limiar de qualidade.
 
 Recomendamos ainda assim revisar as sugestões de melhoria para maximizar suas chances."""
 

@@ -26,12 +26,12 @@ This project explores how AI agents can widen that access: they watch public sou
 
 ### Fundep Score Ideation
 - **Vector knowledge base**: 3,228 chunks from 325 public Fundep/MOVER documents, embedded with Azure OpenAI `text-embedding-3-large` and indexed with FAISS
-- **Scoring**: 0-100 point system
+- **Quality scoring** on a 0–100 scale
   - A. Call Alignment (35 pts): semantic similarity with the call's thematic areas
   - B1. Structural Conformity (15 pts): presence of the sections expected in a proposal
   - B2. Innovation / Originality (25 pts): LLM comparison against previously approved projects
-  - C. Eligibility (25 pts): checklist of required criteria (ICT partnership, company partnership, budget, timeline, thematic area)
-- **Iterative rewriting**: up to 3 automatic rewrite suggestions until the 80-point threshold is reached
+- **Eligibility** uses call-specific mandatory checks with source evidence and human review for unresolved criteria.
+- **Iterative rewriting** offers up to three drafts for eligible proposals below the quality threshold.
 - **Report generation**: PDF and DOCX export
 
 ### Streamlit Web UI
@@ -149,6 +149,7 @@ python cli.py mover --no-notify        # Skip notifications
 
 # Fundep Score ideation
 python cli.py fundep --analyze         # Interactive proposal analysis
+python cli.py fundep --score proposal.txt --call-id CALL_ID
 ```
 
 Streamlit UI:
@@ -226,13 +227,30 @@ ai-fundep-agent/
 | **A. Call Alignment** | 35 | Semantic similarity between the proposal and the call's thematic areas |
 | **B1. Structural Conformity** | 15 | Presence of the sections expected in a proposal |
 | **B2. Innovation / Originality** | 25 | LLM assessment against previously approved projects |
-| **C. Eligibility** | 25 | Checklist of required criteria and documentation |
 
-**Total: 35 + 15 + 25 + 25 = 100 points** | **Approval threshold: 80 points**
+The weighted quality components total 75 points, then scale to 100. The default quality threshold is 80. A proposal meets the agent's screening requirements when it reaches the threshold and every mandatory criterion is met.
+
+Each mandatory check carries the call citation, the clause text, and the evidence or the reason it needs review. Any confirmed failure makes the proposal ineligible. A missing checklist or unresolved criterion sends it to human review. See the [eligibility configuration and reviewer workflow](docs/DOCUMENTACAO_AVALIADOR_REVISOR_FUNDEP.md#34-elegibilidade-e-revisão-humana) to set up a checklist for a specific call.
+
 
 ## Evaluation
 
 The `eval/` directory contains the evaluation protocol: two prompts written from a non-specialist applicant's perspective (Prompt A targets a novel theme, Prompt B a theme already covered by approved projects), participant instructions, and the batch scoring and summary scripts. Participant submissions and scored outputs are not included in this repository.
+
+Run the proposal scoring regressions with `python -m pytest tests/test_proposal_scoring.py`. The test uses the same synthetic quality score of 100/100 across four gate outcomes. Only the proposal with all mandatory requirements met passes. An unsigned attachment, an unresolved attachment, and a request over the ceiling each block it.
+
+### Shared `design-ai-evals` harness
+
+Fundep consumes the packaged [`design-ai-evals`](https://github.com/barreag/design-ai-evals-skill) toolkit directly (no vendored grader copies) to validate its evaluation contract, diagnose gate bypasses as structural failures, catch regressions during grouped search, promote the gated + HITL policy on a one-time blind test, and fit runtime human-review thresholds:
+
+```bash
+evaldesign validate --spec eval/fundep_eval_spec.json
+python eval/run_evaldesign_harness.py
+python -m pytest tests/test_evaldesign_integration.py
+```
+
+The harness evaluates `src.scoring.eligibility.avaliar_elegibilidade` directly across synthetic multi-call groups: lowering the aggregate threshold (`c1`) is rejected by screening, a budget-gate-only partial fix (`c2`) is rejected by the `escaped_ineligible_approval` guardrail because unresolved proposals are still auto-approved, and the full eligibility-gate + human-review policy (`c3`) passes selection and the one-time blind test with zero escaped ineligible approvals.
+
 
 ## Schedule
 

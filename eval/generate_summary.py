@@ -54,6 +54,19 @@ def filter_successful(results: list[dict]) -> list[dict]:
 # Analysis Tables
 # ==============================================================================
 
+def _eligibility_label(result: dict) -> str:
+    status = result.get("elegibilidade", {}).get("status")
+    if status:
+        return {
+            "elegivel": "Eligible",
+            "inelegivel": "Ineligible",
+            "revisao_humana": "Human review",
+        }.get(status, "Unknown")
+    if "pontos_elegibilidade" in result:
+        return f"{result['pontos_elegibilidade']:.1f}/25 (legacy)"
+    return "Unknown"
+
+
 def build_score_matrix(results: list[dict]) -> dict:
     """
     Table 1: Score matrix.
@@ -73,7 +86,7 @@ def build_score_matrix(results: list[dict]) -> dict:
             "alinhamento": r.get("pontos_alinhamento", 0),
             "conformidade": r.get("pontos_conformidade", 0),
             "inovacao": r.get("pontos_inovacao", 0),
-            "elegibilidade": r.get("pontos_elegibilidade", 0),
+            "elegibilidade": _eligibility_label(r),
         }
     return matrix
 
@@ -335,12 +348,12 @@ def generate_text_report(results: list[dict]) -> str:
     w("\n" + "=" * 80)
     w("  TABLE 6: SCORE COMPONENT BREAKDOWN")
     w("-" * 80)
-    w(f"  {'Entry ID':<35} {'A(35)':>6} {'B1(15)':>7} {'B2(25)':>7} {'C(25)':>6} {'Total':>6}")
-    w(f"  {'-'*35} {'-'*6} {'-'*7} {'-'*7} {'-'*6} {'-'*6}")
+    w(f"  {'Entry ID':<35} {'A(35)':>6} {'B1(15)':>7} {'B2(25)':>7} {'Eligibility':>17} {'Score':>6}")
+    w(f"  {'-'*35} {'-'*6} {'-'*7} {'-'*7} {'-'*17} {'-'*6}")
 
     for r in sorted(successful, key=lambda x: (x["prompt_type"], x["participant"], x["llm"])):
         entry_id = f"{r['participant']}_{r['llm']}_{r['prompt_type']}"
-        w(f"  {entry_id:<35} {r.get('pontos_alinhamento',0):>6.1f} {r.get('pontos_conformidade',0):>7.1f} {r.get('pontos_inovacao',0):>7.1f} {r.get('pontos_elegibilidade',0):>6.1f} {r.get('pontuacao_final',0):>6.1f}")
+        w(f"  {entry_id:<35} {r.get('pontos_alinhamento',0):>6.1f} {r.get('pontos_conformidade',0):>7.1f} {r.get('pontos_inovacao',0):>7.1f} {_eligibility_label(r):>17} {r.get('pontuacao_final',0):>6.1f}")
 
     w("\n" + "=" * 80)
 
@@ -542,7 +555,7 @@ def generate_html_report(results: list[dict]) -> str:
             <th>A: Alignment (/35)</th>
             <th>B1: Structure (/15)</th>
             <th>B2: Innovation (/25)</th>
-            <th>C: Eligibility (/25)</th>
+            <th>Eligibility</th>
             <th>Total (/100)</th>
         </tr>"""
 
@@ -554,7 +567,7 @@ def generate_html_report(results: list[dict]) -> str:
             <td>{r.get('pontos_alinhamento', 0):.1f}</td>
             <td>{r.get('pontos_conformidade', 0):.1f}</td>
             <td>{r.get('pontos_inovacao', 0):.1f}</td>
-            <td>{r.get('pontos_elegibilidade', 0):.1f}</td>
+            <td>{_eligibility_label(r)}</td>
             <td><strong>{r.get('pontuacao_final', 0):.1f}</strong></td>
         </tr>"""
 

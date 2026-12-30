@@ -135,6 +135,12 @@ Examples:
     # Proposal analysis
     analysis_group = fundep_parser.add_argument_group("Proposal Analysis")
     analysis_group.add_argument(
+        "--eligibility-review",
+        type=Path,
+        metavar="FILE",
+        help="Apply a human review JSON when scoring a proposal file",
+    )
+    analysis_group.add_argument(
         "--sync",
         action="store_true",
         help="Sync public calls from MOVER database"
@@ -157,7 +163,6 @@ Examples:
     )
     analysis_group.add_argument(
         "--call-id",
-        type=int,
         metavar="ID",
         help="Public call ID for scoring (use --calls to list)"
     )
@@ -165,7 +170,7 @@ Examples:
         "--threshold",
         type=float,
         default=80.0,
-        help="Approval threshold in %% (default: 80)"
+        help="Quality threshold out of 100 (default: 80)"
     )
     
     # Batch evaluation experiment
@@ -193,7 +198,7 @@ Examples:
     eval_group.add_argument(
         "--retry-failed",
         action="store_true",
-        help="Only re-run entries that had score=0 or errors, merge with existing results"
+        help="Re-run entries with errors and merge with existing results"
     )
     eval_group.add_argument(
         "--eval-participant",
@@ -314,7 +319,7 @@ async def _fundep_build_index() -> int:
     return 0
 
 
-def _fundep_sync() -> int:
+async def _fundep_sync() -> int:
     """Sync public calls."""
     from src.fundep.integration.mover_sync import SincronizadorMover
 
@@ -323,15 +328,17 @@ def _fundep_sync() -> int:
     print("="*60)
 
     sync = SincronizadorMover()
+    await sync.inicializar()
 
     if sync.precisa_sincronizar():
         print("\n🔄 Syncing with MOVER database...")
-        stats = sync.sincronizar()
+        stats = await sync.sincronizar()
         print("\n📊 Result:")
-        print(f"   Total read:      {stats['total_lidas']}")
-        print(f"   New:             {stats['novas']}")
-        print(f"   Updated:         {stats['atualizadas']}")
-        print(f"   No change:       {stats['sem_alteracao']}")
+        if not stats["sucesso"]:
+            print(stats["erro"])
+            return 1
+        print(f"   New:     {stats['chamadas_novas']}")
+        print(f"   Updated: {stats.get('chamadas_atualizadas', 0)}")
     else:
         print("\n✅ Already up to date (synced within last 30 min)")
 
@@ -339,7 +346,7 @@ def _fundep_sync() -> int:
     return 0
 
 
-def _fundep_calls() -> int:
+async def _fundep_calls() -> int:
     """List open public calls."""
     from src.fundep.integration.mover_sync import SincronizadorMover
 
@@ -348,27 +355,22 @@ def _fundep_calls() -> int:
     print("="*60)
 
     sync = SincronizadorMover()
+    await sync.inicializar()
 
     if sync.precisa_sincronizar():
         print("\n🔄 Syncing...")
-        sync.sincronizar()
+        await sync.sincronizar()
 
-    chamadas = sync.listar_chamadas_abertas()
+    chamadas = await sync.listar_chamadas_abertas()
 
     if not chamadas:
         print("\n⚠️ No open calls found.")
         print("   Run 'python cli.py fundep --sync' to update.")
     else:
         print(f"\n📋 {len(chamadas)} open call(s):\n")
-        for i, c in enumerate(chamadas, 1):
-            print(f"  [{i}] {c.titulo}")
-            if c.linha_programa:
-                print(f"      Line: {c.linha_programa}")
-            if c.valor_maximo:
-                print(f"      Value: {c.valor_maximo}")
-            if c.dias_restantes is not None:
-                print(f"      Deadline: {c.dias_restantes} days remaining")
-            print(f"      URL: {c.url}")
+        for chamada in chamadas:
+            print(f"  [{chamada['id']}] {chamada['titulo']}")
+            print(f"      URL: {chamada['url']}")
             print()
 
     print("="*60)
@@ -379,8 +381,7 @@ async def _select_chamada(chamadas, console) -> object:
     """Interactively select a chamada from the list."""
     console.print("\n📋 OPEN PUBLIC CALLS:\n", style="bold")
     for i, c in enumerate(chamadas, 1):
-        dias = f"({c.dias_restantes} days)" if c.dias_restantes else ""
-        console.print(f"  [{i}] {c.titulo} {dias}")
+        console.print(f"  [{i}] {c['titulo']}", markup=False)
 
     console.print("\n")
     while True:
@@ -408,30 +409,50 @@ async def _read_proposal(console) -> str:
 
 
 def _display_analysis_result(result, threshold, console) -> None:
-    """Display scoring results in a rich table."""
+    """Display the eligibility decision, evidence, and quality score."""
     from rich.table import Table
+    from rich.text import Text
 
-    pontuacao = result.get("pontuacao_atual", 0)
-    aprovado = result.get("aprovado", False)
-
-    if aprovado:
-        console.print(f"\n✅ APPROVED: {pontuacao:.1f}/100", style="bold green")
-    else:
+    eligibility_labels = {
+        "elegivel": "Eligible",
+        "inelegivel": "Ineligible",
+        "revisao_humana": "Human review required",
+    }
+    criterion_labels = {
+        "atendido": "Met",
+        "nao_atendido": "Failed",
+        "desconhecido": "Unknown",
+    }
+    eligibility = result.get("elegibilidade", {})
+    console.print(eligibility_labels[eligibility.get("status", "revisao_humana")], style="bold")
+    for criterion in eligibility.get("criterios", []):
         console.print(
-            f"\n⚠️ BELOW THRESHOLD: {pontuacao:.1f}/100 (threshold: {threshold}%)",
-            style="bold red",
+            f"{criterion['id']} · {criterion_labels[criterion['status']]} · {criterion['descricao']}",
+            markup=False,
         )
+        for field in ("fonte_edital", "trecho_edital", "evidencia", "fonte_evidencia"):
+            if criterion[field]:
+                console.print(f"  {criterion[field]}", markup=False)
+    if eligibility.get("referencia"):
+        console.print(f"Review reference: {eligibility['referencia']}", markup=False)
 
-    table = Table(title="Score Breakdown")
-    table.add_column("Component", style="cyan")
-    table.add_column("Points", justify="right")
-    table.add_column("Max", justify="right")
+    score = result.get("pontuacao_atual")
+    if score is None:
+        console.print("Quality score unavailable.", style="yellow")
+    else:
+        outcome = "threshold met" if result["atingiu_limiar_qualidade"] else "below threshold"
+        console.print(f"Quality: {score:.2f}/100 ({outcome}, target {threshold:g})", style="bold")
+        table = Table(title="Quality Components")
+        table.add_column("Component", style="cyan")
+        table.add_column("Points", justify="right")
+        table.add_column("Max", justify="right")
+        table.add_row("Call Alignment", f"{result['pontos_alinhamento']:.2f}", "35")
+        table.add_row("Structural Conformity", f"{result['pontos_conformidade']:.2f}", "15")
+        table.add_row("Innovation", f"{result['pontos_inovacao']:.2f}", "25")
+        console.print(table)
 
-    table.add_row("Call Alignment", f"{result.get('pontos_alinhamento', 0):.2f}", "35")
-    table.add_row("Historical Similarity", f"{result.get('pontos_similaridade', 0):.2f}", "40")
-    table.add_row("Eligibility", f"{result.get('pontos_elegibilidade', 0):.2f}", "25")
-
-    console.print(table)
+    for error in result.get("erros", []):
+        console.print(Text(error, style="red"))
 
     if result.get("arquivo_pdf"):
         console.print(f"\n📄 PDF Report: {result['arquivo_pdf']}")
@@ -453,18 +474,19 @@ async def _fundep_analyze(args) -> int:
     console.print("="*60, style=_STYLE_HEADER)
 
     sync = SincronizadorMover()
+    await sync.inicializar()
     if sync.precisa_sincronizar():
         console.print("\n🔄 Syncing calls...", style="yellow")
-        sync.sincronizar()
+        await sync.sincronizar()
 
-    chamadas = sync.listar_chamadas_abertas()
+    chamadas = await sync.listar_chamadas_abertas()
 
     if not chamadas:
         console.print("\n⚠️ No open calls. Run --sync first.", style="red")
         return 1
 
     chamada_selecionada = await _select_chamada(chamadas, console)
-    console.print(f"\n✅ Selected: {chamada_selecionada.titulo}\n", style="green")
+    console.print(f"\n✅ Selected: {chamada_selecionada['titulo']}\n", style="green")
 
     proposta = await _read_proposal(console)
     if not proposta.strip():
@@ -475,14 +497,49 @@ async def _fundep_analyze(args) -> int:
 
     result = await run_analysis_pipeline(
         proposta=proposta,
-        chamada_id=chamada_selecionada.id,
+        chamada_id=chamada_selecionada["id"],
         limiar=args.threshold,
         max_iteracoes=3,
         formatos=["pdf", "docx"]
     )
 
     _display_analysis_result(result, args.threshold, console)
-    return 0
+    return int(bool(result.get("erros")))
+
+
+async def _fundep_score(args) -> int:
+    """Score a file and optionally apply a recorded human review."""
+    from rich.console import Console
+    from src.fundep.agents.graph import run_analysis_pipeline
+    from src.scoring.eligibility import RevisaoElegibilidade
+
+    console = Console()
+    if args.call_id is None:
+        console.print("--score requires --call-id. Use --calls to find call IDs.", style="red")
+        return 1
+
+    try:
+        proposta = args.score.read_text(encoding="utf-8")
+        if not proposta.strip():
+            raise ValueError("The proposal file is empty.")
+        revisao = None
+        if args.eligibility_review:
+            revisao = RevisaoElegibilidade.model_validate_json(
+                args.eligibility_review.read_text(encoding="utf-8")
+            )
+    except (OSError, ValueError) as exc:
+        console.print(str(exc), markup=False, style="red")
+        return 1
+
+    result = await run_analysis_pipeline(
+        proposta=proposta,
+        chamada_id=args.call_id,
+        limiar=args.threshold,
+        max_iteracoes=0,
+        revisao_elegibilidade=revisao,
+    )
+    _display_analysis_result(result, args.threshold, console)
+    return int(bool(result.get("erros")))
 
 
 async def _fundep_eval_batch(args) -> int:
@@ -546,9 +603,14 @@ async def run_fundep(args) -> int:
     if args.build_index:
         return await _fundep_build_index()
     if args.sync:
-        return _fundep_sync()
+        return await _fundep_sync()
     if args.calls:
-        return _fundep_calls()
+        return await _fundep_calls()
+    if args.score:
+        return await _fundep_score(args)
+    if args.eligibility_review:
+        print("--eligibility-review requires --score FILE.")
+        return 1
     if args.analyze:
         return await _fundep_analyze(args)
     if args.eval_dry_run:

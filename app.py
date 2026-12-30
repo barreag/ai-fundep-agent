@@ -7,9 +7,10 @@ A unified web interface for:
 """
 
 import streamlit as st
+import asyncio
 import sys
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import json
 
 # Add src to path
@@ -74,10 +75,26 @@ def get_open_calls():
     try:
         from src.fundep.integration.mover_sync import SincronizadorMover
         sync = SincronizadorMover()
-        return sync.listar_chamadas_abertas()
+        return asyncio.run(sync.listar_chamadas_abertas())
     except Exception as e:
         st.error(f"Error loading calls: {e}")
         return []
+
+
+def sync_public_calls():
+    from src.fundep.integration.mover_sync import SincronizadorMover
+
+    return asyncio.run(SincronizadorMover().sincronizar())
+
+
+def get_days_remaining(call):
+    deadline = call.get("prazo_submissao")
+    if deadline:
+        try:
+            return (date.fromisoformat(deadline[:10]) - date.today()).days
+        except ValueError:
+            return None
+    return None
 
 
 def get_recent_news():
@@ -116,7 +133,7 @@ def page_home():
     
     with col2:
         # Calculate total days remaining
-        total_days = sum(c.dias_restantes or 0 for c in calls if c.dias_restantes)
+        total_days = sum(get_days_remaining(c) or 0 for c in calls)
         avg_days = total_days // len(calls) if calls else 0
         st.metric("⏳ Avg. Days Left", avg_days)
     
@@ -141,24 +158,25 @@ def page_home():
         st.info("No open calls found. Run sync to update the database.")
     else:
         for call in calls[:5]:
-            with st.expander(f"**{call.titulo}** {'🔴' if call.dias_restantes and call.dias_restantes < 7 else '🟢'}", expanded=False):
+            days_remaining = get_days_remaining(call)
+            with st.expander(f"**{call['titulo']}** {'🔴' if days_remaining and days_remaining < 7 else '🟢'}", expanded=False):
                 col1, col2 = st.columns([2, 1])
                 with col1:
-                    if call.linha_programa:
-                        st.write(f"**Program Line:** {call.linha_programa}")
-                    if call.valor_maximo:
-                        st.write(f"**Maximum Value:** {call.valor_maximo}")
-                    st.write(f"**URL:** [{call.url}]({call.url})")
+                    if call['linha_programa']:
+                        st.write(f"**Program Line:** {call['linha_programa']}")
+                    if call['valor_por_projeto']:
+                        st.write(f"**Maximum Value:** {call['valor_por_projeto']}")
+                    st.write(f"**URL:** [{call['url']}]({call['url']})")
                 with col2:
-                    if call.dias_restantes is not None:
-                        if call.dias_restantes < 7:
-                            st.error(f"⏰ {call.dias_restantes} days left")
-                        elif call.dias_restantes < 30:
-                            st.warning(f"⏳ {call.dias_restantes} days left")
+                    if days_remaining is not None:
+                        if days_remaining < 7:
+                            st.error(f"⏰ {days_remaining} days left")
+                        elif days_remaining < 30:
+                            st.warning(f"⏳ {days_remaining} days left")
                         else:
-                            st.success(f"📅 {call.dias_restantes} days left")
+                            st.success(f"📅 {days_remaining} days left")
                     
-                    if st.button("📝 Analyze Proposal", key=f"analyze_{call.id}"):
+                    if st.button("📝 Analyze Proposal", key=f"analyze_{call['id']}"):
                         st.session_state["selected_call"] = call
                         st.session_state["page"] = "analyze"
                         st.rerun()
@@ -173,10 +191,14 @@ def page_home():
         if st.button("🔄 Sync Public Calls", use_container_width=True):
             with st.spinner("Syncing..."):
                 try:
-                    from src.fundep.integration.mover_sync import SincronizadorMover
-                    sync = SincronizadorMover()
-                    stats = sync.sincronizar()
-                    st.success(f"Synced! {stats['novas']} new, {stats['atualizadas']} updated")
+                    stats = sync_public_calls()
+                    if stats["sucesso"]:
+                        st.success(
+                            f"Synced. {stats['chamadas_novas']} new, "
+                            f"{stats.get('chamadas_atualizadas', 0)} updated."
+                        )
+                    else:
+                        st.error(stats["erro"])
                 except Exception as e:
                     st.error(f"Sync failed: {e}")
     
@@ -203,10 +225,11 @@ def page_analyze():
         st.warning("No open calls available. Please sync the database first.")
         if st.button("🔄 Sync Now"):
             try:
-                from src.fundep.integration.mover_sync import SincronizadorMover
-                sync = SincronizadorMover()
-                sync.sincronizar()
-                st.rerun()
+                stats = sync_public_calls()
+                if stats["sucesso"]:
+                    st.rerun()
+                else:
+                    st.error(stats["erro"])
             except Exception as e:
                 st.error(f"Sync failed: {e}")
         return
@@ -214,36 +237,31 @@ def page_analyze():
     # Call selection
     st.subheader("1️⃣ Select Public Call")
     
-    call_options = {f"{c.titulo} ({c.dias_restantes or '?'} days)": c for c in calls}
-    
-    # Check if a call was pre-selected
-    default_idx = 0
-    if "selected_call" in st.session_state:
-        for idx, (name, call) in enumerate(call_options.items()):
-            if call.id == st.session_state["selected_call"].id:
-                default_idx = idx
-                break
-    
-    selected_name = st.selectbox(
+    call_options = {call["id"]: call for call in calls}
+    call_ids = list(call_options)
+    previous = st.session_state.get("selected_call", {}).get("id")
+    selected_id = st.selectbox(
         "Choose a public call to align your proposal with:",
-        list(call_options.keys()),
-        index=default_idx
+        call_ids,
+        index=call_ids.index(previous) if previous in call_options else 0,
+        format_func=lambda call_id: str(call_options[call_id]["titulo"]),
     )
-    selected_call = call_options[selected_name]
-    
+    selected_call = call_options[selected_id]
+    selected_days_remaining = get_days_remaining(selected_call)
+
     # Show call details
     with st.expander("📋 Call Details", expanded=True):
         col1, col2 = st.columns(2)
         with col1:
-            st.write(f"**Title:** {selected_call.titulo}")
-            if selected_call.linha_programa:
-                st.write(f"**Program Line:** {selected_call.linha_programa}")
+            st.write(f"**Title:** {selected_call['titulo']}")
+            if selected_call['linha_programa']:
+                st.write(f"**Program Line:** {selected_call['linha_programa']}")
         with col2:
-            if selected_call.valor_maximo:
-                st.write(f"**Maximum Value:** {selected_call.valor_maximo}")
-            if selected_call.dias_restantes:
-                st.write(f"**Days Remaining:** {selected_call.dias_restantes}")
-        st.write(f"**URL:** [{selected_call.url}]({selected_call.url})")
+            if selected_call['valor_por_projeto']:
+                st.write(f"**Maximum Value:** {selected_call['valor_por_projeto']}")
+            if selected_days_remaining is not None:
+                st.write(f"**Days Remaining:** {selected_days_remaining}")
+        st.write(f"**URL:** [{selected_call['url']}]({selected_call['url']})")
     
     st.divider()
     
@@ -281,7 +299,7 @@ def page_analyze():
     col1, col2, col3 = st.columns(3)
     
     with col1:
-        threshold = st.slider("Approval Threshold (%)", 60, 100, 80)
+        threshold = st.slider("Quality Threshold", 60, 100, 80)
     
     with col2:
         max_rewrites = st.slider("Max Rewrite Iterations", 1, 5, 3)
@@ -303,12 +321,11 @@ def page_analyze():
         
         with st.spinner("Analyzing your proposal... This may take a few minutes."):
             try:
-                import asyncio
                 from src.fundep.agents.graph import run_analysis_pipeline
                 
                 result = asyncio.run(run_analysis_pipeline(
                     proposta=proposal_text,
-                    chamada_id=selected_call.id,
+                    chamada_id=selected_call['id'],
                     limiar=float(threshold),
                     max_iteracoes=max_rewrites,
                     formatos=[f.lower() for f in output_formats]
@@ -327,62 +344,52 @@ def page_analyze():
         st.divider()
         st.subheader("📊 Analysis Results")
         
-        score = result.get("pontuacao_atual", 0)
-        approved = result.get("aprovado", False)
-        
-        # Score display
-        col1, col2, col3, col4 = st.columns(4)
-        
-        with col1:
-            if approved:
-                st.success(f"✅ APPROVED")
+        eligibility = result.get("elegibilidade", {})
+        status = eligibility.get("status", "revisao_humana")
+        st.subheader("Eligibility")
+        if status == "elegivel":
+            st.success("Eligible")
+        elif status == "inelegivel":
+            st.error("Ineligible")
+        else:
+            st.warning("Human review required")
+
+        labels = {"atendido": "Met", "nao_atendido": "Failed", "desconhecido": "Unknown"}
+        for criterion in eligibility.get("criterios", []):
+            with st.expander(f"{labels[criterion['status']]} · {criterion['descricao']}"):
+                for field in ("fonte_edital", "trecho_edital", "evidencia", "fonte_evidencia"):
+                    if criterion[field]:
+                        st.text(criterion[field])
+        if eligibility.get("referencia"):
+            st.caption(f"Review reference · {eligibility['referencia']}")
+
+        st.subheader("Quality")
+        score = result.get("pontuacao_atual")
+        if "atingiu_limiar_qualidade" not in result or score is None:
+            st.warning("Quality score unavailable.")
+        else:
+            threshold_met = result.get("atingiu_limiar_qualidade", False)
+            st.metric("Quality Score", f"{score:.2f}/100")
+            if threshold_met:
+                st.caption(f"Quality threshold met ({result['limiar']:g}).")
             else:
-                st.error(f"⚠️ Below Threshold")
-        
-        with col2:
-            st.metric("Total Score", f"{score:.1f}/100")
-        
-        with col3:
-            st.metric("Alignment", f"{result.get('pontos_alinhamento', 0):.1f}/35")
-        
-        with col4:
-            st.metric("Similarity", f"{result.get('pontos_similaridade', 0):.1f}/40")
-        
-        # Score breakdown chart
-        import plotly.graph_objects as go
-        
-        fig = go.Figure(go.Bar(
-            x=[
-                result.get('pontos_alinhamento', 0),
-                result.get('pontos_similaridade', 0),
-                result.get('pontos_elegibilidade', 0)
-            ],
-            y=['Call Alignment', 'Historical Similarity', 'Eligibility'],
-            orientation='h',
-            marker_color=['#1f77b4', '#2ca02c', '#ff7f0e'],
-            text=[
-                f"{result.get('pontos_alinhamento', 0):.1f}/35",
-                f"{result.get('pontos_similaridade', 0):.1f}/40",
-                f"{result.get('pontos_elegibilidade', 0):.1f}/25"
-            ],
-            textposition='auto'
-        ))
-        
-        fig.update_layout(
-            title="Score Breakdown",
-            xaxis_title="Points",
-            yaxis_title="",
-            height=250
-        )
-        
-        st.plotly_chart(fig, use_container_width=True)
-        
+                st.caption(f"Below the quality threshold ({result['limiar']:g}).")
+
+            col1, col2, col3 = st.columns(3)
+            col1.metric("Call Alignment", f"{result['pontos_alinhamento']:.1f}/35")
+            col2.metric("Structural Conformity", f"{result['pontos_conformidade']:.1f}/15")
+            col3.metric("Innovation", f"{result['pontos_inovacao']:.1f}/25")
+
+        for error in result.get("erros", []):
+            st.error(error)
+
         # Similar projects
         if result.get("projetos_similares"):
             st.subheader("🔍 Similar Projects")
             for proj in result["projetos_similares"][:5]:
                 with st.expander(f"**{proj['nome']}** - {proj['similaridade']*100:.1f}% similar"):
-                    st.write(f"**Contribution:** {proj['contribuicao_pontos']:.2f} points")
+                    if proj.get("trecho_relevante"):
+                        st.text(proj["trecho_relevante"])
         
         # Generated files
         if result.get("arquivo_pdf") or result.get("arquivo_docx"):
@@ -569,20 +576,18 @@ def main():
     st.sidebar.title("🚗 AI Fundep Agent")
     st.sidebar.divider()
     
+    requested_page = st.session_state.pop("page", None)
+    if requested_page == "analyze":
+        st.session_state["navigation"] = "📝 Analyze Proposal"
+    elif requested_page == "stats":
+        st.session_state["navigation"] = "📚 Knowledge Base"
+
     page = st.sidebar.radio(
         "Navigation",
         ["🏠 Home", "📝 Analyze Proposal", "📚 Knowledge Base", "⚙️ Settings"],
-        index=0
+        key="navigation",
     )
-    
-    # Handle page selection from session state
-    if "page" in st.session_state:
-        if st.session_state["page"] == "analyze":
-            page = "📝 Analyze Proposal"
-        elif st.session_state["page"] == "stats":
-            page = "📚 Knowledge Base"
-        del st.session_state["page"]
-    
+
     st.sidebar.divider()
     
     # Quick sync button in sidebar
@@ -590,10 +595,11 @@ def main():
         with st.sidebar:
             with st.spinner("Syncing..."):
                 try:
-                    from src.fundep.integration.mover_sync import SincronizadorMover
-                    sync = SincronizadorMover()
-                    stats = sync.sincronizar()
-                    st.success(f"✅ {stats['novas']} new")
+                    stats = sync_public_calls()
+                    if stats["sucesso"]:
+                        st.success(f"✅ {stats['chamadas_novas']} new")
+                    else:
+                        st.error(stats["erro"])
                 except Exception as e:
                     st.error(f"Failed: {e}")
     

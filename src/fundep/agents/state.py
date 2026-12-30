@@ -2,6 +2,7 @@
 
 from typing import Annotated, Optional
 from datetime import datetime
+from src.scoring.eligibility import RevisaoElegibilidade
 
 from typing_extensions import TypedDict
 from langgraph.graph import add_messages
@@ -124,7 +125,7 @@ class EstadoAnaliseProposta(TypedDict, total=False):
     # ===== Chamadas Públicas =====
     chamadas_disponiveis: list[dict]  # Lista de ChamadaPublica.model_dump()
     chamada_selecionada: Optional[dict]  # ChamadaPublica selecionada
-    chamada_id: Optional[int]  # ID da chamada selecionada
+    chamada_id: str | int | None  # ID da chamada selecionada
     
     # ===== Proposta do Usuário =====
     proposta_original: str  # Texto da proposta original
@@ -141,19 +142,18 @@ class EstadoAnaliseProposta(TypedDict, total=False):
     scores_similaridade: list[float]  # Scores FAISS brutos
     
     # ===== Pontuação Detalhada =====
-    pontuacao_atual: float  # Pontuação total atual (0-100)
+    pontuacao_atual: float | None  # Qualidade (0-100), se calculada
     pontos_alinhamento: float  # Componente alinhamento (0-35)
     pontos_conformidade: float  # Componente B1: conformidade estrutural (0-15)
     pontos_inovacao: float  # Componente B2: avaliação de inovação (0-25)
     pontos_similaridade: float  # Componente similaridade legado (0-40) - DEPRECATED
-    pontos_elegibilidade: float  # Componente elegibilidade (0-25)
+    atingiu_limiar_qualidade: bool
     classificacao_inovacao: str  # Original, Evolução, Variação, Duplicata
     
     detalhamento_alinhamento: dict  # Detalhes do cálculo de alinhamento
     detalhamento_conformidade: dict  # Detalhes de conformidade estrutural (B1)
     detalhamento_inovacao: dict  # Detalhes de inovação (B2)
     detalhamento_similaridade: dict  # Detalhes do cálculo de similaridade (legado)
-    detalhamento_elegibilidade: dict  # Checklist de elegibilidade
     
     # ===== Componentes do Alinhamento =====
     alinhamento_tematico: float  # Sub-score: áreas temáticas (40% do componente A)
@@ -161,11 +161,12 @@ class EstadoAnaliseProposta(TypedDict, total=False):
     chamada_texto_completo: Optional[str]  # Texto completo da chamada pública
     
     # ===== Critérios de Elegibilidade =====
-    criterios_elegibilidade: list[dict]  # Lista de CriterioElegibilidade
+    elegibilidade: dict  # Status, critérios com evidência e referência da revisão
+    revisao_elegibilidade: RevisaoElegibilidade | None
     
     # ===== Controle de Iteração =====
-    limiar: float  # Limiar de aprovação (default: 80.0)
-    aprovado: bool  # Se atingiu o limiar
+    limiar: float  # Limiar de qualidade (default: 80.0)
+    aprovado: bool  # Elegível e atingiu o limiar de qualidade
     iteracao_atual: int  # Número da iteração atual (0 = original)
     max_iteracoes: int  # Máximo de iterações permitidas (default: 3)
     

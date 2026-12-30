@@ -31,61 +31,20 @@ O sistema opera em **três etapas distintas e sequenciais**:
 |-------|------|-----------|
 | **1. Recepção e Busca** | Ingest & Search | Recebe a proposta do usuário, gera embeddings e busca projetos similares aprovados no índice FAISS |
 | **2. Avaliação (Scoring)** | Grade & Diagnose | **Pontua a proposta** em 3 critérios específicos (total 100 pts) e gera diagnóstico detalhado |
-| **3. Revisão Iterativa** | Review & Rewrite | Com base no diagnóstico e gaps identificados, reescreve a proposta até atingir o limiar de aprovação |
+| **3. Revisão Iterativa** | Review & Rewrite | Produz rascunhos de melhoria para propostas elegíveis abaixo do limiar de qualidade |
 
 ### 2.2 Diagrama de Fluxo (Analysis Pipeline)
 
-```
-┌─────────────────────┐
-│ CARREGAR CHAMADAS   │ ← Sincroniza chamadas públicas abertas
-└──────────┬──────────┘
-           │
-           ▼
-┌─────────────────────┐
-│   INGEST PROJECT    │ ← Recebe proposta do usuário (texto livre)
-└──────────┬──────────┘
-           │
-           ▼
-┌─────────────────────┐
-│    EMBED QUERY      │ ← Gera embedding da proposta (Azure OpenAI)
-└──────────┬──────────┘
-           │
-           ▼
-┌─────────────────────┐
-│    FAISS SEARCH     │ ← Busca projetos similares no índice vetorial
-└──────────┬──────────┘
-           │
-           ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    ANALISAR PROPOSTA                            │
-│  ┌─────────────────────────────────────────────────────────┐   │
-│  │  CALCULAR PONTUAÇÃO COMPLETA (100 pontos)               │   │
-│  │  ├─ Alinhamento com Chamada: 35 pts (cosseno)           │   │
-│  │  ├─ Similaridade Histórica: 40 pts (FAISS top-5)        │   │
-│  │  └─ Elegibilidade: 25 pts (checklist critérios)         │   │
-│  └─────────────────────────────────────────────────────────┘   │
-└──────────┬──────────────────────────────────────────────────────┘
-           │
-           ▼
-┌─────────────────────┐
-│  VERIFICAR LIMIAR   │ ← Pontuação >= 80? 
-└──────────┬──────────┘
-           │
-     ┌─────┴─────┐
-     ▼           ▼
-┌─────────┐  ┌─────────────────────┐
-│ APROVADO│  │ REESCREVER PROPOSTA │ ← LLM corrige gaps identificados
-│   ✓     │  └──────────┬──────────┘
-└────┬────┘             │
-     │                  ▼ (loop até 3 iterações)
-     │           ┌──────┴──────┐
-     │           │   ANALISAR  │ → Recalcula pontuação
-     │           └─────────────┘
-     │
-     ▼
-┌─────────────────────┐
-│   GERAR RELATÓRIO   │ ← PDF/DOCX com detalhamento completo
-└─────────────────────┘
+```mermaid
+flowchart TD
+    A[Selecionar edital e localizar projetos semelhantes] --> B[Calcular qualidade e avaliar requisitos obrigatórios]
+    B --> C{Resultado da elegibilidade}
+    C -->|Falha confirmada| D[Relatório de proposta inelegível]
+    C -->|Critério desconhecido| E[Relatório para revisão humana]
+    C -->|Elegível| F{Atingiu o limiar ou encerrou as iterações?}
+    F -->|Sim| G[Gerar relatório]
+    F -->|Ainda há iterações| H[Gerar rascunho de melhoria]
+    H --> B
 ```
 
 ---
@@ -94,16 +53,13 @@ O sistema opera em **três etapas distintas e sequenciais**:
 
 ### 3.1 Visão Geral
 
-O sistema avalia propostas usando **3 componentes** que totalizam **100 pontos**:
+A qualidade combina três componentes e é normalizada para 100 pontos. O limiar padrão é 80.
 
-| Componente | Pontuação Máxima | Técnica | Peso |
-|------------|------------------|---------|------|
-| **A. Alinhamento com Chamada** | 35 pontos | Similaridade cosseno entre embedding da proposta e áreas temáticas | 35% |
-| **B. Similaridade Histórica** | 40 pontos | Ponderação posicional dos top-5 projetos FAISS | 40% |
-| **C. Elegibilidade** | 25 pontos | Checklist de keywords por critério | 25% |
-| **TOTAL** | **100 pontos** | | **100%** |
-
-**Limiar de Aprovação:** ≥ 80 pontos
+| Componente | Pontuação bruta máxima | Técnica |
+|------------|-------------------------|---------|
+| **A. Alinhamento com Chamada** | 35 | Similaridade entre a proposta e as áreas temáticas ou o texto do edital |
+| **B1. Conformidade Estrutural** | 15 | Identificação de seções da proposta |
+| **B2. Inovação** | 25 | Comparação da proposta com projetos semelhantes |
 
 ### 3.2 Componente A: Alinhamento com Chamada (35 pts)
 
@@ -130,7 +86,7 @@ score = sum(sim * peso for sim, peso in zip(similaridades, pesos))
 pontos = score * 35.0  # Escala 0-35
 ```
 
-### 3.3 Componente B: Similaridade Histórica (40 pts)
+### 3.3 Referência histórica de similaridade (0–40 pts, métrica legada)
 
 Mede a semelhança com **projetos aprovados anteriormente** na knowledge base.
 
@@ -156,69 +112,73 @@ for posicao, (projeto, similaridade) in enumerate(top5, 1):
 pontos = score_ponderado * 40.0  # Escala 0-40
 ```
 
-### 3.4 Componente C: Elegibilidade (25 pts)
+### 3.4 Elegibilidade e revisão humana
 
-Verifica se a proposta menciona **elementos obrigatórios** dos editais Fundep.
+Um responsável pelo edital cadastra **todos os requisitos eliminatórios** do edital e de suas retificações. Coloque o checklist em um arquivo JSON e defina `FUNDEP_ELIGIBILITY_RULES` com o caminho do arquivo. Use o identificador exibido por `python cli.py fundep --calls` como chave. Cada requisito tem um identificador único, descrição, referência à seção do edital e transcrição do trecho relevante.
 
-**Critérios Avaliados:**
+Exemplo sintético de configuração para `edital-exemplo`:
 
-| Critério | Peso (pts) | Keywords Esperadas |
-|----------|------------|-------------------|
-| **Parceria com ICT** | 8 | universidade, ufmg, usp, instituto, pesquisa, cnpq |
-| **Parceria com Empresa** | 7 | empresa, indústria, montadora, sistemista, contrapartida |
-| **Valor Adequado** | 5 | milhão, R$, reais (comparado com limite da chamada) |
-| **Prazo de Execução** | 3 | meses, cronograma, 12 meses, 24 meses |
-| **Área Temática** | 2 | mobilidade, elétrico, sustentável, inovação, bateria |
-
-**Cálculo de Confiança:**
-- 1 keyword encontrada = 50% de confiança
-- 2 keywords encontradas = 75% de confiança
-- 3+ keywords encontradas = 100% de confiança
-
-```python
-pontos_criterio = peso * confianca if atendido else 0
+```json
+{
+  "edital-exemplo": [
+    {
+      "id": "limite-orcamento",
+      "descricao": "Teto do valor solicitado",
+      "fonte": "Edital de exemplo, item 4.1",
+      "trecho_edital": "O valor solicitado por projeto deve ser de até R$ 10.000,00.",
+      "limite_centavos": 1000000
+    },
+    {
+      "id": "carta-assinada",
+      "descricao": "Carta de parceria assinada",
+      "fonte": "Edital de exemplo, item 6.2",
+      "trecho_edital": "É obrigatório anexar a carta de parceria assinada."
+    }
+  ]
+}
 ```
 
----
+Use `limite_centavos` apenas para um teto fixo em reais, expresso em centavos. Esse requisito pode ser verificado quando a proposta tem uma única linha no formato `Valor solicitado: R$ 10.000,00`. O relatório inclui a linha da proposta e o limite aplicado. Valores ausentes ou ambíguos seguem para revisão. Os demais requisitos exigem um parecer com fonte e evidência. Um checklist ausente, vazio ou inválido exige revisão da cobertura do edital.
+
+Avalie o arquivo pela primeira vez e copie a referência da revisão exibida com o checklist.
+
+```bash
+FUNDEP_ELIGIBILITY_RULES=/path/to/rules.json python cli.py fundep --score proposal.txt --call-id edital-exemplo
+```
+
+O revisor verifica os documentos de submissão, preenche apenas os critérios que conseguiu resolver e registra a localização da evidência. O parecer é fornecido pelo operador responsável. O campo `revisor` identifica o autor do parecer.
+
+```json
+{
+  "referencia": "cole-a-referencia-da-revisao",
+  "revisor": "Nome do responsável",
+  "criterios": {
+    "carta-assinada": {
+      "status": "atendido",
+      "fonte": "Pacote submetido, Anexo 1, página 2",
+      "evidencia": "Carta assinada pelos representantes das duas instituições."
+    }
+  }
+}
+```
+
+Use `nao_atendido` para uma falha confirmada e cite o documento, trecho ou registro que a comprova. Reprocesse o mesmo arquivo com `--eligibility-review`.
+
+```bash
+FUNDEP_ELIGIBILITY_RULES=/path/to/rules.json python cli.py fundep --score proposal.txt --call-id edital-exemplo --eligibility-review reviewer.json
+```
+
+A referência vincula o parecer ao conteúdo da proposta, à chamada e aos requisitos cadastrados. Mudanças nesses dados exigem uma nova referência. Uma falha confirmada resulta em `inelegivel`, inclusive quando há outros critérios desconhecidos. Na ausência de falhas, uma pendência resulta em `revisao_humana`. Todos os requisitos confirmados resultam em `elegivel`.
 
 ## 4. Diagnóstico e Reescrita Iterativa
 
 ### 4.1 Fluxo de Reescrita
 
-Quando a proposta **não atinge o limiar de 80 pontos**, o sistema:
-
-1. **Identifica Gaps:** Lista os critérios fracos/não atendidos
-2. **Busca Referências:** Extrai trechos relevantes dos projetos similares aprovados
-3. **Reescreve com LLM:** Usa Groq/Gemini para melhorar a proposta
-4. **Recalcula Pontuação:** Avalia a versão reescrita
-5. **Itera:** Repete até atingir 80 pts ou máximo de 3 iterações
+O modo interativo pode gerar até três rascunhos quando os requisitos são atendidos e a qualidade fica abaixo do limiar. Cada versão é reavaliada. Se uma versão nova precisar de evidência humana, a reescrita pausa e o relatório lista os critérios pendentes. A opção `--score` avalia a versão exata do arquivo e permite aplicar o parecer correspondente.
 
 ### 4.2 Exemplo de Diagnóstico
 
-```
-📊 DIAGNÓSTICO DA PROPOSTA
-========================
-Pontuação Atual: 65.3/100 ❌ (limiar: 80)
-
-Componente A - Alinhamento: 28.5/35 (81%)
-  ✓ Mobilidade Verde: 0.87 similaridade
-  ✓ Descarbonização: 0.82 similaridade
-
-Componente B - Similaridade: 25.8/40 (65%)
-  1. Projeto UFMG-Stellantis (sim: 0.78)
-  2. Projeto USP-Toyota (sim: 0.71)
-  ...
-
-Componente C - Elegibilidade: 11.0/25 (44%) ⚠️
-  ✓ Parceria ICT: 8/8 pts (UFMG citada)
-  ✗ Parceria Empresa: 0/7 pts (não encontrada)
-  ✓ Valor: 3/5 pts (R$ 2.5 milhões)
-  ✗ Prazo: 0/3 pts (não especificado)
-
-GAPS IDENTIFICADOS:
-- Não menciona parceria com empresa do setor automotivo
-- Cronograma de execução não está definido
-```
+Uma proposta com qualidade de 100/100 e uma carta obrigatória sem assinatura recebe o status `inelegivel`. Se a carta ainda aguarda verificação, o status é `revisao_humana`. O relatório inclui a cláusula aplicável e a evidência ou pendência registrada.
 
 ### 4.3 Tecnologias Utilizadas
 
@@ -276,15 +236,7 @@ async def node_verificar_limiar(state: EstadoAnaliseProposta) -> dict:
     """Nó: Verifica se atingiu o limiar ou precisa reescrever."""
 ```
 
-**Lógica de Decisão:**
-```python
-if pontuacao >= limiar:          # >= 80 pts
-    return "gerar_relatorio"     # ✓ Aprovado
-elif iteracao >= max_iteracoes:  # >= 3 tentativas
-    return "gerar_relatorio"     # ⚠️ Máximo de iterações
-else:
-    return "reescrever"          # 🔄 Tentar melhorar
-```
+A conclusão positiva exige elegibilidade confirmada e qualidade igual ou superior ao limiar. Falhas, critérios desconhecidos e erros de análise seguem diretamente para o relatório. Propostas elegíveis abaixo do limiar podem seguir para reescrita enquanto houver iterações disponíveis.
 
 ### 5.4 Node: Reescrever Proposta (`node_reescrever_proposta`)
 
@@ -317,7 +269,8 @@ Groq (llama-3.3-70b) → OpenRouter (llama-3.3-70b) → Gemini (2.5-flash)
 
 **Conteúdo do Relatório:**
 - Proposta original vs. reescrita
-- Detalhamento da pontuação por componente
+- Pontuação de qualidade por componente
+- Resultado de elegibilidade, fontes e evidências por requisito
 - Lista de projetos similares usados como referência
 - Histórico de iterações e evolução da pontuação
 - Recomendações finais
@@ -753,7 +706,7 @@ A metodologia será dividida em 4 fases:
 
 - [ ] Fine-tuning de embeddings para domínio de fomento
 - [ ] Integração com histórico real de aprovações Fundep
-- [ ] Análise automática de critérios de elegibilidade
+- [ ] Ampliar a verificação automática de requisitos estruturados do edital
 - [ ] Scoring preditivo de chances de aprovação
 - [ ] Suporte a múltiplos editais (CNPq, FAPESP, FINEP)
 - [ ] Interface web para submissão de propostas

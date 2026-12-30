@@ -134,6 +134,7 @@ class Settings(BaseSettings):
     batch_size: int = Field(default=10, description="Batch size for embedding generation")
     max_search_results: int = Field(default=50, description="Max results per search query")
     similarity_top_k: int = Field(default=5, description="Default number of similar projects to retrieve")
+    fundep_eligibility_rules: Path | None = Field(default=None, description="Call-specific eligibility checklist JSON")
     
     # ==========================================================================
     # Proxy Configuration (optional)

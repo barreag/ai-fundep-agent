@@ -52,8 +52,7 @@ PROPOSALS_DIR = PROJECT_ROOT / "eval" / "proposals"
 RESULTS_DIR = PROJECT_ROOT / "eval" / "results"
 RAW_SCORES_FILE = RESULTS_DIR / "raw_scores.json"
 
-# Default: force all proposals through rewrite by setting threshold to 101
-# (no proposal can score > 100, so all trigger the rewrite loop)
+# A score target above 100 triggers rewriting for eligible proposals.
 FORCE_REWRITE_THRESHOLD = 101.0
 MAX_REWRITE_ITERATIONS = 3
 
@@ -167,7 +166,7 @@ def run_dry_run() -> int:
 
 async def run_single_proposal(
     entry: ProposalEntry,
-    chamada_id: int,
+    chamada_id: str | int,
     limiar: float,
     max_iteracoes: int,
     output_dir: Path,
@@ -177,7 +176,7 @@ async def run_single_proposal(
     Args:
         entry: Parsed proposal entry.
         chamada_id: ID of the public call to score against.
-        limiar: Approval threshold (101.0 to force rewriting).
+        limiar: Quality threshold (101 to trigger a rewrite for eligible proposals).
         max_iteracoes: Max rewrite iterations.
         output_dir: Where to save reports.
 
@@ -216,15 +215,19 @@ async def run_single_proposal(
             "word_count": entry.word_count,
             "source_file": entry.source_file,
             # Scoring results
-            "pontuacao_original": result.get("historico_pontuacoes", [{}])[0].get("pontuacao", 0) if result.get("historico_pontuacoes") else result.get("pontuacao_atual", 0),
-            "pontuacao_final": result.get("pontuacao_atual", 0),
+            "pontuacao_original": (
+                result.get("historico_pontuacoes") or [{}]
+            )[0].get("pontuacao", result.get("pontuacao_atual")),
+            "pontuacao_final": result.get("pontuacao_atual"),
+            "failed": result.get("pontuacao_atual") is None,
             "aprovado": result.get("aprovado", False),
             "iteracoes": result.get("iteracao_atual", 0),
             # Component scores
             "pontos_alinhamento": result.get("pontos_alinhamento", 0),
             "pontos_conformidade": result.get("pontos_conformidade", 0),
             "pontos_inovacao": result.get("pontos_inovacao", 0),
-            "pontos_elegibilidade": result.get("pontos_elegibilidade", 0),
+            "elegibilidade": result.get("elegibilidade", {}),
+            "atingiu_limiar_qualidade": result.get("atingiu_limiar_qualidade", False),
             # Innovation details
             "classificacao_inovacao": result.get("classificacao_inovacao", "N/A"),
             # Legacy score (for reference)
@@ -294,7 +297,7 @@ async def run_single_proposal(
 
 
 async def run_batch(
-    chamada_id: int,
+    chamada_id: str | int,
     skip_rewrite: bool = False,
     filter_participant: str | None = None,
     filter_llm: str | None = None,
@@ -306,7 +309,7 @@ async def run_batch(
 
     Args:
         chamada_id: Public call ID to score against.
-        skip_rewrite: If True, set threshold to 0 (everything passes, no rewrite).
+        skip_rewrite: If True, score with zero rewrite iterations.
         filter_participant: Only process this participant (optional).
         filter_llm: Only process this LLM (optional).
         filter_prompt: Only process this prompt type (optional).
@@ -319,7 +322,7 @@ async def run_batch(
     print("\n" + "=" * 70)
     print("  BATCH EVALUATION PIPELINE")
     print(f"  Chamada ID: {chamada_id}")
-    print(f"  Rewriting: {'DISABLED' if skip_rewrite else 'ENABLED (all proposals)'}")
+    print(f"  Rewriting: {'DISABLED' if skip_rewrite else 'ENABLED (eligible proposals)'}")
     if retry_failed:
         print("  Mode: RETRY FAILED ONLY")
     print(f"  Started: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
@@ -327,10 +330,10 @@ async def run_batch(
 
     # Set threshold
     if skip_rewrite:
-        limiar = 0.0  # Everything "passes", no rewriting triggered
+        limiar = 80.0
         max_iter = 0
     else:
-        limiar = FORCE_REWRITE_THRESHOLD  # Force all proposals through rewriting
+        limiar = FORCE_REWRITE_THRESHOLD
         max_iter = MAX_REWRITE_ITERATIONS
 
     # Parse proposals
@@ -365,7 +368,7 @@ async def run_batch(
         failed_ids = {
             eid
             for eid, r in existing_results.items()
-            if r.get("pontuacao_final", 0) == 0 or r.get("erros")
+            if r.get("failed") or r.get("erros")
         }
         entries = [e for e in entries if e.entry_id in failed_ids]
         if not entries:
@@ -531,7 +534,6 @@ Examples:
     )
     parser.add_argument(
         "--chamada-id",
-        type=int,
         help="Public call ID to score against (required for full run)",
     )
     parser.add_argument(
