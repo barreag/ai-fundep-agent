@@ -92,6 +92,9 @@ Repository = "https://github.com/barreag/ai-fundep-agent"
 where = ["."]
 include = ["src*"]
 
+[tool.setuptools.package-data]
+"src.fundep.scoring" = ["mvi_01_2026_etapa_2.json"]
+
 [tool.black]
 line-length = 100
 target-version = ["py311"]

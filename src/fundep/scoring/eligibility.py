@@ -7,7 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 StatusCriterio = Literal["atendido", "nao_atendido", "desconhecido"]
@@ -25,7 +25,7 @@ STATUS_ELEGIBILIDADE_PT = {
     "revisao_humana": "Revisão humana necessária",
 }
 
-_VALOR_SOLICITADO = re.compile(r"^\s*valor solicitado\s*:\s*(.*)$", re.IGNORECASE)
+_VALOR_SOLICITADO = re.compile(r"^\s*valor solicitado(?: à fundep)?\s*:\s*(.*)$", re.IGNORECASE)
 _VALOR_BRL = re.compile(r"R\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2}))?", re.IGNORECASE)
 
 
@@ -37,6 +37,15 @@ class Requisito(BaseModel):
     fonte: Texto
     trecho_edital: Texto
     limite_centavos: Annotated[int, Field(strict=True, gt=0)] | None = None
+    minimo_centavos: Annotated[int, Field(strict=True, gt=0)] | None = None
+
+    @model_validator(mode="after")
+    def validar_faixa(self):
+        if self.minimo_centavos is not None and (
+            self.limite_centavos is None or self.minimo_centavos > self.limite_centavos
+        ):
+            raise ValueError("A faixa de aporte precisa de um teto igual ou superior ao mínimo.")
+        return self
 
 
 class EvidenciaRevisor(BaseModel):
@@ -120,6 +129,11 @@ def _valor_solicitado(proposta: str) -> tuple[int, str] | None:
     return (total, trecho) if total > 0 else None
 
 
+def _formatar_centavos(valor: int) -> str:
+    reais, fracao = divmod(valor, 100)
+    return f"R$ {reais:,}".replace(",", ".") + f",{fracao:02d}"
+
+
 def _avaliar_criterio(
     requisito: Requisito,
     valor: tuple[int, str] | None,
@@ -135,11 +149,17 @@ def _avaliar_criterio(
             evidencia = "Valor solicitado ausente ou ambíguo. Confirme o orçamento na revisão humana."
         else:
             centavos, trecho = valor
+            minimo = requisito.minimo_centavos
             limite = requisito.limite_centavos
-            status = "atendido" if centavos <= limite else "nao_atendido"
-            reais, fracao = divmod(limite, 100)
-            limite_formatado = f"R$ {reais:,}".replace(",", ".") + f",{fracao:02d}"
-            evidencia = f'“{trecho}” · Limite cadastrado de {limite_formatado}.'
+            dentro_da_faixa = (minimo is None or minimo <= centavos) and centavos <= limite
+            status = "atendido" if dentro_da_faixa else "nao_atendido"
+            teto = _formatar_centavos(limite)
+            faixa = (
+                f"Faixa cadastrada de {_formatar_centavos(minimo)} a {teto}"
+                if minimo is not None
+                else f"Limite cadastrado de {teto}"
+            )
+            evidencia = f'“{trecho}” · {faixa}.'
             fonte_evidencia = "Proposta avaliada e limite cadastrado no edital"
 
     if parecer and (status == "desconhecido" or parecer.status == "nao_atendido"):
@@ -185,7 +205,11 @@ def avaliar_elegibilidade(
         ])
 
     texto_normalizado = proposta.replace("\r\n", "\n").replace("\r", "\n")
-    dados = [chamada_id, texto_normalizado, [item.model_dump() for item in requisitos]]
+    regras_revisadas = [
+        item.model_dump(exclude={"minimo_centavos"} if item.minimo_centavos is None else None)
+        for item in requisitos
+    ]
+    dados = [chamada_id, texto_normalizado, regras_revisadas]
     referencia = sha256(json.dumps(dados, sort_keys=True).encode("utf-8")).hexdigest()
     revisao_desatualizada = revisao is not None and revisao.referencia != referencia
     valor = _valor_solicitado(proposta)

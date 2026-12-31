@@ -233,6 +233,8 @@ The weighted quality components total 75 points, then scale to 100. The default 
 Each mandatory check carries the call citation, the clause text, and the evidence or the reason it needs review. Any confirmed failure makes the proposal ineligible. A missing checklist or unresolved criterion sends it to human review. See the [eligibility configuration and reviewer workflow](docs/DOCUMENTACAO_AVALIADOR_REVISOR_FUNDEP.md#34-elegibilidade-e-revisão-humana) to set up a checklist for a specific call.
 
 
+The [Fundep MVI 01/2026 stage-two checklist](docs/FUNDEP_MVI_01_2026_ETAPA_2.md) is available in the proposal analyzer and CLI.
+
 ## Evaluation
 
 The `eval/` directory contains the evaluation protocol: two prompts written from a non-specialist applicant's perspective (Prompt A targets a novel theme, Prompt B a theme already covered by approved projects), participant instructions, and the batch scoring and summary scripts. Participant submissions and scored outputs are not included in this repository.

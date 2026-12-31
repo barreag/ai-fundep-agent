@@ -17,6 +17,7 @@ from src.scoring.eligibility import (
     RevisaoElegibilidade,
     avaliar_elegibilidade,
 )
+from src.scoring.mvi_01_2026 import CALL_ID, CALL_URL, RULES_PATH
 
 logger = structlog.get_logger(__name__)
 
@@ -427,9 +428,12 @@ class CalculadoraPontuacao:
         chamada: dict | None = None,
         revisao: RevisaoElegibilidade | None = None,
     ) -> ResultadoElegibilidade:
-        return avaliar_elegibilidade(
-            proposta, chamada, self.settings.fundep_eligibility_rules, revisao
-        )
+        arquivo_regras = self.settings.fundep_eligibility_rules
+        if not arquivo_regras and chamada and (
+            chamada.get("id") == CALL_ID and chamada.get("url") == CALL_URL
+        ):
+            arquivo_regras = RULES_PATH
+        return avaliar_elegibilidade(proposta, chamada, arquivo_regras, revisao)
 
     def calcular_conformidade_estrutural(
         self,

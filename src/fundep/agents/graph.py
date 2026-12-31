@@ -272,6 +272,7 @@ async def run_quick_search(
 
 from src.agents.state import EstadoAnaliseProposta
 from src.scoring.eligibility import DetalheCriterio, ResultadoElegibilidade, RevisaoElegibilidade
+from src.scoring.mvi_01_2026 import CALL_ID, chamada_mvi
 
 
 async def _load_chamadas_from_sync() -> list[dict]:
@@ -363,6 +364,14 @@ async def node_carregar_chamadas(state: EstadoAnaliseProposta) -> dict:
     matching chamada into ``chamada_selecionada``.
     """
     logger.info("Carregando chamadas públicas...")
+
+    if state.get("chamada_id") == CALL_ID:
+        chamada = chamada_mvi()
+        return {
+            "fase": "selecionar_chamada",
+            "chamadas_disponiveis": [chamada],
+            "chamada_selecionada": chamada,
+        }
 
     chamadas_dict: list[dict] = []
 
