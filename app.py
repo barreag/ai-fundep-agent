@@ -218,22 +218,10 @@ def page_analyze():
     st.markdown('<p class="main-header">📝 Proposal Analysis</p>', unsafe_allow_html=True)
     st.markdown('<p class="sub-header">Score and improve your project proposal</p>', unsafe_allow_html=True)
     
-    # Get open calls
-    calls = get_open_calls()
-    
-    if not calls:
-        st.warning("No open calls available. Please sync the database first.")
-        if st.button("🔄 Sync Now"):
-            try:
-                stats = sync_public_calls()
-                if stats["sucesso"]:
-                    st.rerun()
-                else:
-                    st.error(stats["erro"])
-            except Exception as e:
-                st.error(f"Sync failed: {e}")
-        return
-    
+    from src.scoring.mvi_01_2026 import chamada_mvi
+
+    calls = [*get_open_calls(), chamada_mvi()]
+
     # Call selection
     st.subheader("1️⃣ Select Public Call")
     

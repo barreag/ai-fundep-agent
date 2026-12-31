@@ -138,7 +138,7 @@ Exemplo sintético de configuração para `edital-exemplo`:
 }
 ```
 
-Use `limite_centavos` apenas para um teto fixo em reais, expresso em centavos. Esse requisito pode ser verificado quando a proposta tem uma única linha no formato `Valor solicitado: R$ 10.000,00`. O relatório inclui a linha da proposta e o limite aplicado. Valores ausentes ou ambíguos seguem para revisão. Os demais requisitos exigem um parecer com fonte e evidência. Um checklist ausente, vazio ou inválido exige revisão da cobertura do edital.
+Use `limite_centavos` para um teto fixo em reais, expresso em centavos. Se a chamada definir uma faixa de aporte, informe também `minimo_centavos`. Esse requisito pode ser verificado quando a proposta tem uma única linha no formato `Valor solicitado: R$ 10.000,00`. O relatório inclui a linha da proposta e o limite aplicado. Valores ausentes ou ambíguos seguem para revisão. Os demais requisitos exigem um parecer com fonte e evidência. Um checklist ausente, vazio ou inválido exige revisão da cobertura do edital.
 
 Avalie o arquivo pela primeira vez e copie a referência da revisão exibida com o checklist.
 

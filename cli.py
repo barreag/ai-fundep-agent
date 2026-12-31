@@ -347,8 +347,9 @@ async def _fundep_sync() -> int:
 
 
 async def _fundep_calls() -> int:
-    """List open public calls."""
+    """List synced public calls and bundled proposal checklists."""
     from src.fundep.integration.mover_sync import SincronizadorMover
+    from src.scoring.mvi_01_2026 import chamada_mvi
 
     print("\n" + "="*60)
     print("  OPEN PUBLIC CALLS")
@@ -373,13 +374,17 @@ async def _fundep_calls() -> int:
             print(f"      URL: {chamada['url']}")
             print()
 
+    checklist = chamada_mvi()
+    print("Bundled proposal checklist")
+    print(f"  [{checklist['id']}] {checklist['titulo']}")
+    print(f"      URL: {checklist['url']}")
     print("="*60)
     return 0
 
 
 async def _select_chamada(chamadas, console) -> object:
     """Interactively select a chamada from the list."""
-    console.print("\n📋 OPEN PUBLIC CALLS:\n", style="bold")
+    console.print("\n📋 CALLS AVAILABLE FOR ANALYSIS\n", style="bold")
     for i, c in enumerate(chamadas, 1):
         console.print(f"  [{i}] {c['titulo']}", markup=False)
 
@@ -465,6 +470,7 @@ async def _fundep_analyze(args) -> int:
     from src.fundep.agents.graph import run_analysis_pipeline
     from src.fundep.integration.mover_sync import SincronizadorMover
     from rich.console import Console
+    from src.scoring.mvi_01_2026 import chamada_mvi
 
     console = Console()
 
@@ -481,9 +487,7 @@ async def _fundep_analyze(args) -> int:
 
     chamadas = await sync.listar_chamadas_abertas()
 
-    if not chamadas:
-        console.print("\n⚠️ No open calls. Run --sync first.", style="red")
-        return 1
+    chamadas.append(chamada_mvi())
 
     chamada_selecionada = await _select_chamada(chamadas, console)
     console.print(f"\n✅ Selected: {chamada_selecionada['titulo']}\n", style="green")

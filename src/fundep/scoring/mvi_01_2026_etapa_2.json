@@ -1,0 +1,180 @@
+{
+  "fundep-mvi-01-2026-etapa-2": [
+    {
+      "id": "classificacao_etapa_1",
+      "descricao": "Classificação da pré-proposta",
+      "fonte": "Resultado final da 1ª etapa (lista oficial) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/12/Resultado-Final-PP_Chamada-LVI-01.26.pdf | Edital, § 8.1 · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=28",
+      "trecho_edital": "Síntese: Conferir o código da pré-proposta, a ICT proponente e a coordenação no resultado final da primeira etapa."
+    },
+    {
+      "id": "submissao_etapa_2",
+      "descricao": "Submissão completa no prazo",
+      "fonte": "Edital, §§ 3 e 7 · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=15 | https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=24 | https://mover.fundep.ufmg.br/resultado-final-1-etapa-chamada/",
+      "trecho_edital": "Síntese: Conferir o recibo da versão finalizada e enviada pelo coordenador geral no sistema oficial até 26/02/2027 às 17h, conforme o cronograma publicado."
+    },
+    {
+      "id": "aderencia_mvi",
+      "descricao": "Enquadramento temático e objetivo",
+      "fonte": "Edital MVI 01/2026, §§ 2.1 a 2.3 · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=8",
+      "trecho_edital": "Síntese: Identificar a área temática principal e a aplicação à MVI. Demonstrar validação, demonstração ou escalonamento em ambiente real ou relevante."
+    },
+    {
+      "id": "trl_inicial",
+      "descricao": "TRL inicial comprovado",
+      "fonte": "Edital MVI 01/2026, §§ 2.1 e 7.2.1(g–h) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=27",
+      "trecho_edital": "Síntese: Conferir evidências de maturidade inicial de pelo menos TRL 5 no plano de trabalho, incluindo resultados prévios e fotos."
+    },
+    {
+      "id": "ict_proponente",
+      "descricao": "ICT brasileira proponente",
+      "fonte": "Edital MVI 01/2026, § 4.3(b, g–h) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=17",
+      "trecho_edital": "Síntese: A proponente deve ser uma ICT pública ou privada sem fins lucrativos situada no Brasil. Outras ICTs, inclusive as estrangeiras, participam como associadas."
+    },
+    {
+      "id": "montadoras",
+      "descricao": "Duas montadoras de grupos distintos",
+      "fonte": "Edital MVI 01/2026, § 4.3(b, d–e) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=17",
+      "trecho_edital": "Síntese: Confirmar duas montadoras com plantas no Brasil, enquadramento no Mover e CNAE industrial aplicável (28.3, 28.5, 29.1 ou 29.2). Verificar que não têm controle comum direto ou indireto."
+    },
+    {
+      "id": "terceira_empresa",
+      "descricao": "Terceira empresa do setor automotivo",
+      "fonte": "Edital MVI 01/2026, § 4.3(b) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=17",
+      "trecho_edital": "Síntese: Confirmar participação de uma empresa adicional com atuação no setor automotivo, além das duas montadoras e da ICT proponente."
+    },
+    {
+      "id": "tipi",
+      "descricao": "Veículos abrangidos pela Tipi",
+      "fonte": "Edital MVI 01/2026, § 4.3(c) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=18",
+      "trecho_edital": "Síntese: Verificar a aplicação da solução em veículos enquadrados nas posições 87.01 a 87.06 da Tipi."
+    },
+    {
+      "id": "duracao",
+      "descricao": "Duração do projeto",
+      "fonte": "Edital MVI 01/2026, § 4.3(f) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=18",
+      "trecho_edital": "Síntese: Conferir no cronograma uma execução entre 12 e 24 meses, inclusive."
+    },
+    {
+      "id": "aporte_fundep",
+      "descricao": "Faixa de aporte solicitado à Fundep",
+      "fonte": "Edital MVI 01/2026, §§ 4.3(i) e 5.1 · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=19",
+      "trecho_edital": "Síntese: O aporte da Fundep por projeto deve ficar entre R$ 4 milhões e R$ 5 milhões, inclusive. Verificar o aporte solicitado à Fundep.",
+      "minimo_centavos": 400000000,
+      "limite_centavos": 500000000
+    },
+    {
+      "id": "contrapartida_total",
+      "descricao": "Contrapartida total mínima",
+      "fonte": "Edital MVI 01/2026, § 5.2(a–c) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=20",
+      "trecho_edital": "Síntese: Verificar na planilha contrapartida financeira ou econômica de pelo menos 30% do aporte Fundep e sua origem. Bolsas de fontes externas aos participantes não compõem a contrapartida econômica."
+    },
+    {
+      "id": "contrapartida_empresas_orgaos",
+      "descricao": "Contrapartida de empresas e órgãos",
+      "fonte": "Edital MVI 01/2026, § 5.2(a–b) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=20",
+      "trecho_edital": "Síntese: Do montante aportado pela Fundep, pelo menos 15% deve ser coberto pelas contrapartidas financeira ou econômica de empresas e órgãos participantes, somadas."
+    },
+    {
+      "id": "diretrizes_orcamentarias",
+      "descricao": "Despesas, limites e remuneração",
+      "fonte": "Edital MVI 01/2026, §§ 5.2(d–g), 5.2.1–5.2.3 · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=20",
+      "trecho_edital": "Síntese: Conferir rubricas elegíveis, justificativas e regras de pessoal. Verificar o teto combinado de 10% para gestão e infraestrutura, o limite de 5% para viagens e diárias conforme o edital e a vedação de pagar empresas parceiras como prestadoras de serviços."
+    },
+    {
+      "id": "fundacao_apoio",
+      "descricao": "Gestão por fundação de apoio credenciada",
+      "fonte": "Edital MVI 01/2026, § 4.3(j) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=18",
+      "trecho_edital": "Síntese: Verificar que a gestão financeira e administrativa dos recursos cabe a fundação de apoio registrada e credenciada no MEC e no MCTI."
+    },
+    {
+      "id": "coordenador_geral",
+      "descricao": "Habilitação do coordenador geral",
+      "fonte": "Edital MVI 01/2026, §§ 6 e 6.1 · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=23",
+      "trecho_edital": "Síntese: Confirmar vínculo com a ICT proponente, doutorado e atuação pertinente. Conferir que o pesquisador não ocupa essa coordenação em outro projeto vigente do Eixo 1 da Linha VI financiado pela Fundep."
+    },
+    {
+      "id": "coordenadores_associados",
+      "descricao": "Indicação e habilitação das coordenações associadas",
+      "fonte": "Edital MVI 01/2026, §§ 6 e 6.2 · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=23",
+      "trecho_edital": "Síntese: Conferir indicação e vínculo de coordenadores das ICTs associadas, empresas e órgãos participantes. Confirmar doutorado para ICTs e nível superior e experiência pertinente para representantes de empresas."
+    },
+    {
+      "id": "impedimentos_equipe",
+      "descricao": "Impedimentos relativos à equipe",
+      "fonte": "Edital MVI 01/2026, § 6.3 · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=23",
+      "trecho_edital": "Síntese: Verificar vedações para funcionários da Fundep e relações familiares descritas no edital, observada a exceção para contratados ou bolsistas de projetos."
+    },
+    {
+      "id": "plano_trabalho",
+      "descricao": "Plano de trabalho completo e legível",
+      "fonte": "Edital MVI 01/2026, §§ 7.2(a) e 7.2.1 · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=25",
+      "trecho_edital": "Síntese: Conferir PDF único de até 5 MB, conteúdo obrigatório e formatação das páginas 26–27, inclusive o limite de 30 páginas. O modelo do plano é recomendado."
+    },
+    {
+      "id": "sumulas_curriculares",
+      "descricao": "Súmulas curriculares dos coordenadores",
+      "fonte": "Edital MVI 01/2026, § 7.2(b) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=25",
+      "trecho_edital": "Síntese: Conferir as súmulas do coordenador geral e dos associados aplicáveis em um PDF de até 5 MB no modelo oficial."
+    },
+    {
+      "id": "anuencias_ict",
+      "descricao": "Anuências assinadas das ICTs",
+      "fonte": "Edital MVI 01/2026, § 7.2(c) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=25",
+      "trecho_edital": "Síntese: Conferir anuências da proponente e das associadas, nomes dos coordenadores, signatários autorizados, modelo oficial e entrega em PDF ou arquivo compactado de até 5 MB."
+    },
+    {
+      "id": "anuencias_empresas",
+      "descricao": "Anuências assinadas das empresas",
+      "fonte": "Edital MVI 01/2026, § 7.2(d) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=25",
+      "trecho_edital": "Síntese: Conferir documentos no modelo oficial, assinados por diretor, CEO ou representante legal, em PDF ou arquivo compactado de até 5 MB."
+    },
+    {
+      "id": "anuencias_orgaos",
+      "descricao": "Anuências dos órgãos parceiros, quando houver",
+      "fonte": "Edital MVI 01/2026, § 7.2(e) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=25",
+      "trecho_edital": "Síntese: Se houver órgãos parceiros, conferir anuências assinadas no modelo oficial, em PDF ou arquivo compactado de até 5 MB. Caso contrário, documentar a inaplicabilidade."
+    },
+    {
+      "id": "cartoes_cnpj",
+      "descricao": "Cartões CNPJ de todas as empresas",
+      "fonte": "Edital MVI 01/2026, § 7.2(f) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=25",
+      "trecho_edital": "Síntese: Conferir os cartões cadastrais de todas as empresas do arranjo, em PDF ou arquivo compactado de até 5 MB."
+    },
+    {
+      "id": "anuencias_fundacoes",
+      "descricao": "Anuências assinadas das fundações de apoio",
+      "fonte": "Edital MVI 01/2026, § 7.2(g) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=25",
+      "trecho_edital": "Síntese: Conferir documentos de todas as fundações responsáveis pela gestão orçamentária, no modelo oficial e em PDF ou arquivo compactado de até 5 MB."
+    },
+    {
+      "id": "planilha",
+      "descricao": "Planilha oficial de equipe, cronograma e orçamento",
+      "fonte": "Edital MVI 01/2026, § 7.2(h) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=25",
+      "trecho_edital": "Síntese: Conferir planilha em Excel, até 10 MB, no modelo exigido e com a proteção original preservada."
+    },
+    {
+      "id": "plano_bolsistas",
+      "descricao": "Plano de trabalho dos bolsistas",
+      "fonte": "Edital MVI 01/2026, § 7.2(i) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=26",
+      "trecho_edital": "Síntese: Conferir PDF único de até 5 MB no modelo oficial, com as atividades de cada bolsista coerentes com o cronograma. Se não houver bolsistas, documentar o enquadramento do anexo com base no edital e nas orientações oficiais."
+    },
+    {
+      "id": "infraestrutura_icts",
+      "descricao": "Descrição da infraestrutura das ICTs",
+      "fonte": "Edital MVI 01/2026, § 7.2(j) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=26",
+      "trecho_edital": "Síntese: Conferir descrições no modelo oficial e signatário autorizado, em PDF ou arquivo compactado de até 5 MB."
+    },
+    {
+      "id": "cotacoes",
+      "descricao": "Cotações exigíveis para compras",
+      "fonte": "Edital MVI 01/2026, § 7.2(k) · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=26",
+      "trecho_edital": "Síntese: Conferir pelo menos uma cotação para cada item de compra acima de R$ 40 mil, inclusive itens repetidos conforme o edital. Entregar arquivo único JPG ou PDF de até 5 MB. Documentar quando não houver itens sujeitos à regra."
+    },
+    {
+      "id": "autoria_duplicidade",
+      "descricao": "Autoria e duplicidade na submissão",
+      "fonte": "Edital MVI 01/2026, § 7 · https://mover.fundep.ufmg.br/wp-content/uploads/2026/10/Edital-MVI-Final-30.09.26.pdf#page=24",
+      "trecho_edital": "Síntese: Confirmar atribuição apropriada de material de terceiros e verificar se a mesma proposta foi submetida por proponentes diferentes."
+    }
+  ]
+}
